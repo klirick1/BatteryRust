@@ -12,6 +12,14 @@ directory. Override `RUSTUP_HOME`, `CARGO_HOME`, or `ANDROID_NDK_HOME` if needed
 Run `bash build.sh`. The resulting ZIP can be
 installed in Magisk. Installation requires a reboot.
 
+## Notifications
+
+Android notifications report 20% or lower, 80% or higher, battery temperature
+at 45°C or higher, and charger connection changes. Alerts reset after
+recovery above 25%, below 75%, or at 42°C respectively. They do not control
+charging. Posting uses Android's notification command and depends on ROM
+permissions. Notification delivery requires on-device verification.
+
 ## Control and recovery
 
 Charge control defaults to off. To opt in, create

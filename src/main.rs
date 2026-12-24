@@ -1,4 +1,4 @@
-use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, process::{Command, Stdio}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
 
 const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
@@ -9,6 +9,82 @@ fn read(path: impl AsRef<Path>) -> String {
 }
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
+
+#[derive(Default)]
+struct Alerts {
+    initialized: bool,
+    low: bool,
+    high: bool,
+    hot: bool,
+    plugged: Option<bool>,
+}
+
+// Android's notification service owns the posted notifications.
+fn notify(tag: &str, message: &str) -> bool {
+    Command::new("/system/bin/cmd")
+        .args(["notification", "post", "-S", "bigtext", "-t", "Battery Rust", tag, message])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().map_or(false, |s| s.success())
+}
+
+impl Alerts {
+    fn update(&mut self, pct: Option<i64>, temp: Option<i64>, plugged: Option<bool>) {
+        if !self.initialized {
+            self.low = pct.map_or(false, |p| p <= 20);
+            self.high = pct.map_or(false, |p| p >= 80);
+            self.hot = temp.map_or(false, |t| t >= 450);
+            self.plugged = plugged;
+            self.initialized = true;
+            return;
+        }
+        if let Some(p) = pct {
+            if p > 25 { self.low = false; }
+            if p < 75 { self.high = false; }
+            if p <= 20 && !self.low {
+                self.low = notify("battery-rust-low", "Baterai tersisa 20% atau kurang.");
+            }
+            if p >= 80 && !self.high {
+                self.high = notify("battery-rust-high", "Baterai mencapai 80% atau lebih.");
+            }
+        }
+        if let Some(t) = temp {
+            if t <= 420 { self.hot = false; }
+            if t >= 450 && !self.hot {
+                self.hot = notify("battery-rust-temp", "Suhu baterai mencapai 45°C atau lebih.");
+            }
+        }
+        if let Some(connected) = plugged {
+            if self.plugged.is_some() && self.plugged != Some(connected) {
+                let message = if connected { "Charger tersambung." } else { "Charger dilepas." };
+                if notify("battery-rust-charger", message) { self.plugged = Some(connected); }
+            } else { self.plugged = Some(connected); }
+        }
+    }
+}
+
+fn plugged(status: &str) -> Option<bool> {
+    let mut found = false;
+    let mut connected = false;
+    if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if matches!(read(path.join("type")).as_str(), "USB" | "USB_DCP" | "USB_CDP" | "USB_PD" | "Mains" | "Wireless") {
+                match read(path.join("online")).as_str() {
+                    "1" => { found = true; connected = true; }
+                    "0" => found = true,
+                    _ => (),
+                }
+            }
+        }
+    }
+    if found { Some(connected) } else {
+        match status {
+            "Charging" | "Full" => Some(true),
+            "Discharging" => Some(false),
+            _ => None,
+        }
+    }
+}
 fn restore() {
     let marker = format!("{DATA}/paused");
     if Path::new(&marker).exists() && fs::write(ENABLE, "1").is_ok() {
@@ -21,6 +97,7 @@ fn run() {
     let listener = TcpListener::bind("127.0.0.1:8765").ok();
     if let Some(l) = &listener { let _ = l.set_nonblocking(true); }
     let mut tick = 0u32;
+    let mut alerts = Alerts::default();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
             restore();
@@ -32,6 +109,9 @@ fn run() {
         let current = number("current_now");
         let voltage = number("voltage_now");
         let status = sensor("status");
+        if tick % 15 == 0 {
+            alerts.update(pct, temp, plugged(&status));
+        }
         let config = read(format!("{DATA}/config"));
         // Charging control requires explicit enable=1 and valid thresholds.
         let mut enabled = false;

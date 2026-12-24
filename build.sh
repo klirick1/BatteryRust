@@ -12,4 +12,7 @@ cargo test --manifest-path "$root/Cargo.toml"
 cargo build --manifest-path "$root/Cargo.toml" --release --target aarch64-linux-android
 cp "$root/target/aarch64-linux-android/release/battery-rust" "$root/module/battery-rust"
 cd "$root/module"
-zip -q -r "$root/BatteryRust-X00TD-v0.1.0.zip" .
+version="$(sed -n 's/^version=//p' module.prop)"
+test -n "$version"
+mkdir -p "$root/releases"
+zip -q -r "$root/releases/BatteryRust-X00TD-v${version}.zip" .

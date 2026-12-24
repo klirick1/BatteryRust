@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Add Android notifications for low and high battery, heat, and charger changes.
+- Use thresholds with hysteresis to avoid repeated alerts.
+
 ## 0.1.0
 
 - Initial X00TD battery monitor and local dashboard.
