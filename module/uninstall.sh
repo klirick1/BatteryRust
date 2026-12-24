@@ -8,7 +8,16 @@ fi
 if [ -f "$DATA/pid" ]; then
     pid=$(cat "$DATA/pid")
     case "$pid" in *[!0-9]*|'') ;; *)
-        [ "$(readlink /proc/"$pid"/exe)" = /data/adb/modules/battery_rust/battery-rust ] && kill "$pid"
+        exe=$(readlink /proc/"$pid"/exe)
+        case "$exe" in
+            /data/adb/modules/battery_rust/battery-rust|"$DATA/battery-rust-live") kill "$pid" ;;
+        esac
+    ;; esac
+fi
+if [ -f "$DATA/manual.pid" ]; then
+    pid=$(cat "$DATA/manual.pid")
+    case "$pid" in *[!0-9]*|'') ;; *)
+        [ "$(readlink /proc/"$pid"/exe)" = "$DATA/battery-rust-live" ] && kill "$pid"
     ;; esac
 fi
 # Preserve history and configuration for reinstallation.

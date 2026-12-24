@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Add a manual live-apply script for staged Magisk updates.
+- The Action button applies a staged update when available.
+
 ## 0.4.0
 
 - Show battery-side watts in an ongoing notification icon.

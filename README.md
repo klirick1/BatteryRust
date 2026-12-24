@@ -12,6 +12,13 @@ directory. Override `RUSTUP_HOME`, `CARGO_HOME`, or `ANDROID_NDK_HOME` if needed
 Run `bash build.sh`. The resulting ZIP can be
 installed in Magisk. Installation requires a reboot.
 
+Updates with the live-apply script attempt to apply the daemon and companion
+automatically after Magisk finishes installation. Magisk still keeps the
+update staged for the next boot. The Action button can retry a staged update.
+If needed, run `su -c 'sh /data/adb/modules_update/battery_rust/apply-live.sh'`
+from a root terminal or ADB. The live process is temporary until the next boot.
+If live application fails, reboot to activate the staged module.
+
 ## Notifications
 
 Android notifications report 20% or lower, 80% or higher, battery temperature
