@@ -19,10 +19,12 @@ struct Alerts {
     plugged: Option<bool>,
 }
 
-// Android's notification service owns the posted notifications.
+// The companion owns Android notification permission and channels.
 fn notify(tag: &str, message: &str) -> bool {
-    Command::new("/system/bin/cmd")
-        .args(["notification", "post", "-S", "bigtext", "-t", "Battery Rust", tag, message])
+    Command::new("/system/bin/am")
+        .args(["broadcast", "--include-stopped-packages", "-n",
+            "org.batteryrust.companion/.AlertReceiver", "-a",
+            "org.batteryrust.companion.ALERT", "--es", "tag", tag, "--es", "message", message])
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
         .status().map_or(false, |s| s.success())
 }

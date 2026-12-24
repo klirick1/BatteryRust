@@ -17,8 +17,15 @@ installed in Magisk. Installation requires a reboot.
 Android notifications report 20% or lower, 80% or higher, battery temperature
 at 45°C or higher, and charger connection changes. Alerts reset after
 recovery above 25%, below 75%, or at 42°C respectively. They do not control
-charging. Posting uses Android's notification command and depends on ROM
-permissions. Notification delivery requires on-device verification.
+charging. The module installs the Battery Rust companion at boot. Open it
+from the Magisk action or launcher and grant notification permission.
+Use its test button to verify delivery.
+
+The signed companion APK is bundled in the module. To rebuild it, set
+`JAVA_HOME`, `ANDROID_HOME`, `ANDROID_BUILD_TOOLS` and `ANDROID_JAR` and run
+`bash companion/build.sh` before `bash build.sh`. Set
+`BATTERY_RUST_KEYSTORE` to the same private keystore for every release.
+Keep this key backed up privately. Changing it prevents in-place APK updates.
 
 ## Control and recovery
 

@@ -1,4 +1,6 @@
 /.build/
 /target/
+/companion/build/
+/companion/*.jks
 /module/battery-rust
 /*.zip

@@ -15,4 +15,5 @@ cd "$root/module"
 version="$(sed -n 's/^version=//p' module.prop)"
 test -n "$version"
 mkdir -p "$root/releases"
-zip -q -r "$root/releases/BatteryRust-X00TD-v${version}.zip" .
+rm -f "$root/releases/BatteryRust-X00TD-v${version}.zip"
+zip -q -r "$root/releases/BatteryRust-X00TD-v${version}.zip" . -x '*.idsig'

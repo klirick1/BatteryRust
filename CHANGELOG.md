@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Add Android companion for notification permissions, alerts and dashboard access.
+- Install the companion at boot from the Magisk module.
+
 ## 0.2.0
 
 - Add Android notifications for low and high battery, heat, and charger changes.

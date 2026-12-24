@@ -12,3 +12,4 @@ if [ -f "$DATA/pid" ]; then
     ;; esac
 fi
 # Preserve history and configuration for reinstallation.
+pm uninstall org.batteryrust.companion >/dev/null 2>&1
