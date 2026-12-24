@@ -23,6 +23,11 @@
  .measurement .mint { color:#78e7ba }
  #health-chart { width:100%; height:auto; display:block }
  #health-chart circle:focus { outline:none; stroke:#fff; stroke-width:3 }
+ #learning-progress { appearance:none; -webkit-appearance:none; display:block; height:8px;
+   margin:6px 0 8px; border:0; border-radius:999px; overflow:hidden; background:#344256; accent-color:#78e7ba }
+ #learning-progress::-webkit-progress-bar { background:#344256; border-radius:999px }
+ #learning-progress::-webkit-progress-value { background:#78e7ba; border-radius:999px }
+ #learning-progress::-moz-progress-bar { background:#78e7ba; border-radius:999px }
  .session-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:600; font-size:16px }
  #history-list summary { display:block; list-style:none; position:relative; padding-left:22px; cursor:pointer }
  #history-list summary::-webkit-details-marker { display:none }
@@ -205,7 +210,7 @@ function drawHealth(samples,average){
  chart.replaceChildren();
  const valid=Array.isArray(samples)?samples.filter(s=>Number.isFinite(s.capacity_mah)&&s.capacity_mah>0&&Number.isFinite(s.delta)):[];
  chart.toggleAttribute('hidden',!valid.length);
- if(!valid.length){detail.textContent='No accepted sessions yet. Charge at least 10 percentage points continuously.';return;}
+ if(!valid.length){detail.textContent='No accepted sessions yet. Charge at least 20 percentage points over 5 minutes or longer.';return;}
  const values=valid.map(s=>s.capacity_mah);
  if(Number.isFinite(average))values.push(average);
  const low=Math.max(0,Math.floor((Math.min(...values)-150)/100)*100);

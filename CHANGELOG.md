@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1
+
+- Style the learning progress bar for mobile browsers.
+- Correct the empty chart message to describe the 20-point, five-minute minimum.
+
 ## 0.15.0
 
 - Show learning progress and consistency-based confidence for battery health.
