@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.4
+
+- Record history every 15 seconds while sampling sensors every second.
+- Add charging-session power, temperature and battery-level rate statistics.
+- Cross-check integrated charge against the battery charge counter when available.
+- Show session details and counter comparisons in the dashboard.
+
 ## 0.21.3
 
 - Consolidate dashboard styling into Tailwind v4 theme tokens and components.

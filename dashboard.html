@@ -93,7 +93,7 @@
 <section class="rounded-2xl border border-line bg-panel p-4">
 <h2 class="text-lg font-semibold">Activity · last 24h</h2>
 <div id="activity-timeline" class="mt-3 space-y-2"></div>
-<p class="mt-2 text-xs text-muted">Screen and charging states use minute samples. Awake and deep sleep require reliable system telemetry and are unavailable.</p>
+<p class="mt-2 text-xs text-muted">Screen and charging states use recorded samples. Awake and deep sleep require reliable system telemetry and are unavailable.</p>
 </section>
 </div>
 <div id="session-page" class="space-y-4" hidden>
@@ -112,7 +112,7 @@
 <div class="measurement"><span>Screen on charge</span><b id="charge-on">—</b></div>
 <div class="measurement"><span>Screen off charge</span><b id="charge-off">—</b></div>
 </div>
-<p class="mt-3 text-xs text-muted">Rates use percentage changes between minute samples assigned to the preceding screen state. Screen time is approximate and unavailable for older samples.</p>
+<p class="mt-3 text-xs text-muted">Rates use percentage changes between samples assigned to the preceding screen state. Screen time is approximate and unavailable for older samples.</p>
 </section>
 </div>
 <div id="battery-page" class="space-y-4" hidden>
@@ -148,7 +148,7 @@
 <div><span>Minimum</span><b id="metric-minimum">—</b></div>
 <div><span>Maximum</span><b id="metric-maximum">—</b></div>
 </div>
-<p class="mt-2 text-xs text-muted">Recorded once per minute. Short ranges may contain only one sample.</p>
+<p class="mt-2 text-xs text-muted">Recorded every 15 seconds and when charging status changes. Older history may have one-minute intervals.</p>
 </section>
 </div>
 <div id="health-page" class="space-y-4" hidden>
@@ -171,6 +171,8 @@
 <p id="confidence-details" class="text-xs text-muted"></p>
 <p id="confidence-reason" class="mt-2 text-xs text-muted"></p>
 <p id="session-health" class="mt-1 text-xs text-muted"></p>
+<p id="counter-comparison" class="mt-1 text-xs text-muted"></p>
+<p id="live-session-stats" class="mt-1 text-xs text-muted"></p>
 </div>
 <div class="mt-4 rounded-xl bg-panel-high p-3">
 <h3 class="text-sm font-semibold">Capacity by charging session</h3>
@@ -206,7 +208,7 @@
 <option value="1200">20 minutes</option><option value="1800">30 minutes</option><option value="3600">60 minutes</option>
 </select>
 <button type="submit" class="rounded-lg bg-sky-700 px-3 py-2">Save</button>
-<p class="text-xs text-muted">Dashboard updates every 5 seconds. Sensors are sampled every second. History is recorded every minute and when charging status changes.</p>
+<p class="text-xs text-muted">Dashboard updates every 5 seconds. Sensors are sampled every second. History is recorded every 15 seconds and when charging status changes.</p>
 <p id="refresh-message" role="status"></p>
 </form>
 </section>
@@ -361,6 +363,14 @@ async function healthUpdate(){try{
  document.getElementById('session-health').textContent=Number.isFinite(h.session_capacity_mah)&&h.design_uah>0
   ?'Estimated health: '+(h.session_capacity_mah*100000/h.design_uah).toFixed(1)+'%'
   :h.design_uah>0?'Health estimate will appear after a valid charging session.':'Set design capacity to estimate health.';
+ document.getElementById('counter-comparison').textContent=Number.isFinite(h.counter_capacity_mah)
+  ?'Charge counter cross-check · '+h.counter_capacity_mah+' mAh (within 20% of integrated current)'
+  :'Charge counter cross-check unavailable or inconsistent.';
+ const live=h.live_session;
+ document.getElementById('live-session-stats').textContent=live
+  ?'Current session · '+Math.floor(live.seconds/60)+' min · '+live.charge_mah+' mAh · average '+(Number.isFinite(live.average_watts)?live.average_watts+' W':'—')+' · peak '+(Number.isFinite(live.peak_watts)?live.peak_watts+' W':'—')+' · max '+(Number.isFinite(live.peak_temp_deci_c)?(live.peak_temp_deci_c/10).toFixed(1)+' °C':'—')
+   +(live.bands||[]).map(b=>' · '+b.start+'–'+(b.start+10)+'%: '+b.rate_per_hour+'%/h').join('')
+  :'No active charging session.';
  document.getElementById('learning-progress').value=h.learning_percent||0;
  document.getElementById('learning-label').textContent='Learning progress · '+(h.learning_percent||0)+'%';
  document.getElementById('confidence-details').textContent='Target: 5 consistent sessions and 200 percentage points. '
@@ -921,6 +931,30 @@ function historyList(){
   const temp=avg('temp'),current=avg('current'),power=avg('power');
   info.textContent='Average · '+(current===null?'—':current.toFixed(0)+' mA')+' · '+(power===null?'—':power.toFixed(1)+' W')+' · '+(temp===null?'—':(temp/10).toFixed(1)+' °C');
   row.appendChild(info);
+  const finite=key=>rows.map(p=>p[key]).filter(Number.isFinite);
+  const powers=finite('power'),temps=finite('temp');
+  const maxPower=powers.length?Math.max(...powers).toFixed(1)+' W':'—';
+  const maxTemp=temps.length?(Math.max(...temps)/10).toFixed(1)+' °C':'—';
+  let mah=0,seconds=0;
+  const buckets=new Map();
+  for(let i=1;i<rows.length;i++){
+   const a=rows[i-1],b=rows[i],dt=b.time-a.time;
+   if(dt<=0||dt>180||!Number.isFinite(a.current)||!Number.isFinite(b.current))continue;
+   mah+=(a.current+b.current)*0.5*dt/3600;seconds+=dt;
+   const bucket=Math.min(9,Math.floor(a.pct/10))*10;
+   const entry=buckets.get(bucket)||{seconds:0,change:0};
+   entry.seconds+=dt;entry.change+=Math.abs(b.pct-a.pct);buckets.set(bucket,entry);
+  }
+  const counter=Number.isFinite(first.counter)&&Number.isFinite(last.counter)
+   ?Math.abs(last.counter-first.counter)/1000:null;
+  const analytics=document.createElement('p');analytics.className='mt-2 text-xs text-muted';
+  analytics.textContent='Peak · '+maxPower+' · '+maxTemp+' max | Integrated charge · '+
+   (seconds>0?Math.round(mah)+' mAh':'—')+' | Counter change · '+(counter===null?'—':Math.round(counter)+' mAh');
+  row.appendChild(analytics);
+  const ranges=document.createElement('p');ranges.className='mt-2 text-xs text-muted';
+  ranges.textContent=[...buckets].filter(([,v])=>v.seconds>=60&&v.change>0)
+   .map(([bucket,v])=>bucket+'–'+(bucket+10)+'% · '+(v.change*3600/v.seconds).toFixed(1)+'%/h').join(' | ');
+  if(ranges.textContent)row.appendChild(ranges);
   row.addEventListener('toggle',()=>{if(row.open&&!row.querySelector('svg'))row.appendChild(sessionChart(rows));});
   if(open.has(row.dataset.start))row.open=true;
   list.appendChild(row);
@@ -935,7 +969,7 @@ async function historyLoad(){try{
   const current=num(3),voltage=num(4);
   const validPower=Number.isFinite(current)&&current!==0&&Math.abs(current)<=20000000
    &&Number.isFinite(voltage)&&voltage>=1000000&&voltage<=6000000;
-  return {time:num(0),pct:num(1),temp:num(2),voltage:Number.isFinite(voltage)?voltage/1e6:NaN,screen:fields[6]||'Unknown',current:Number.isFinite(current)?Math.abs(current)/1000:NaN,
+  return {time:num(0),pct:num(1),temp:num(2),counter:num(7),voltage:Number.isFinite(voltage)?voltage/1e6:NaN,screen:fields[6]||'Unknown',current:Number.isFinite(current)?Math.abs(current)/1000:NaN,
    power:validPower?Math.abs(current*voltage)/1e12:NaN,status:fields[5]};
  }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).sort((a,b)=>a.time-b.time).slice(-43200);
  const all=points;

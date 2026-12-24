@@ -28,12 +28,13 @@ fn save_refresh_request(req: &str) -> bool {
 fn valid_history_csv(body: &str) -> bool {
     !body.is_empty() && body.len() <= 2_000_000 && body.lines().all(|line| {
         let fields: Vec<_> = line.split(',').collect();
-        (6..=7).contains(&fields.len())
+        (6..=8).contains(&fields.len())
             && fields[0].parse::<u64>().map_or(false, |v| v > 0)
             && fields[1].parse::<u8>().map_or(false, |v| v <= 100)
             && fields[2..5].iter().all(|v| *v == "null" || v.parse::<i64>().is_ok())
             && matches!(fields[5], "Charging" | "Discharging" | "Full" | "Not charging" | "Unknown")
             && fields.get(6).map_or(true, |v| matches!(*v, "On" | "Off" | "Unknown"))
+            && fields.get(7).map_or(true, |v| *v == "null" || v.parse::<i64>().is_ok())
     })
 }
 
@@ -133,6 +134,9 @@ struct Sample {
     at: Instant,
     pct: i64,
     ua: i64,
+    counter: Option<i64>,
+    watts: Option<f64>,
+    temp: Option<i64>,
 }
 
 #[derive(Clone, Copy)]
@@ -141,6 +145,13 @@ struct Session {
     last: Sample,
     mah: f64,
     seconds: f64,
+    first_counter: Option<i64>,
+    watt_seconds: f64,
+    power_seconds: f64,
+    peak_watts: Option<f64>,
+    peak_temp: Option<i64>,
+    bands: [f64; 10],
+    band_delta: [i64; 10],
 }
 
 #[derive(Clone, Copy)]
@@ -149,6 +160,7 @@ struct Estimate {
     mah: f64,
     timestamp: Option<u64>,
     seconds: Option<u64>,
+    counter_mah: Option<f64>,
 }
 
 impl Session {
@@ -156,9 +168,13 @@ impl Session {
         let delta = self.last.pct - self.first_pct;
         if delta < 20 || self.seconds < 300.0 { return None; }
         let capacity = self.mah * 100.0 / delta as f64;
+        let counter_mah = self.first_counter.zip(self.last.counter)
+            .map(|(a, b)| (b - a) as f64 / 1000.0)
+            .filter(|v| *v > 0.0 && self.mah > 0.0 && (*v - self.mah).abs() <= self.mah * 0.20);
         (100.0..=30000.0).contains(&capacity).then_some(Estimate {
             delta, mah: self.mah, timestamp: Some(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()),
             seconds: Some(self.seconds as u64),
+            counter_mah,
         })
     }
 }
@@ -194,10 +210,12 @@ impl ChargeTracker {
             let mah: f64 = fields.next()?.parse().ok()?;
             let timestamp = fields.next().and_then(|s| s.parse().ok()).filter(|v| *v > 0);
             let seconds = fields.next().and_then(|s| s.parse().ok());
+            let counter_mah = fields.next().and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v > 0.0 && (*v - mah).abs() <= mah * 0.20);
             if !(10..=100).contains(&delta) || !(100.0..=30000.0).contains(&(mah * 100.0 / delta as f64)) {
                 return None;
             }
-            Some(Estimate { delta, mah, timestamp, seconds })
+            Some(Estimate { delta, mah, timestamp, seconds, counter_mah })
         }).collect::<Vec<_>>();
         Self { active: None, estimates: estimates.into_iter().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect() }
     }
@@ -217,6 +235,15 @@ impl ChargeTracker {
                 && sample.pct >= session.last.pct && sample.pct - session.last.pct <= 5
                 && sample.ua.signum() == session.last.ua.signum();
             if valid {
+                let band = (session.last.pct as usize / 10).min(9);
+                session.bands[band] += seconds;
+                session.band_delta[band] += sample.pct - session.last.pct;
+                if let (Some(a), Some(b)) = (session.last.watts, sample.watts) {
+                    session.watt_seconds += (a + b) * 0.5 * seconds;
+                    session.power_seconds += seconds;
+                }
+                if let Some(w) = sample.watts { session.peak_watts = Some(session.peak_watts.map_or(w, |v| v.max(w))); }
+                if let Some(t) = sample.temp { session.peak_temp = Some(session.peak_temp.map_or(t, |v| v.max(t))); }
                 session.mah += (sample.ua.abs() as f64 + session.last.ua.abs() as f64) * 0.5 * seconds / 3_600_000.0;
                 session.seconds += seconds;
                 session.last = sample;
@@ -225,13 +252,15 @@ impl ChargeTracker {
             }
         }
         let saved = self.finish();
-        self.active = Some(Session { first_pct: sample.pct, last: sample, mah: 0.0, seconds: 0.0 });
+        self.active = Some(Session { first_pct: sample.pct, last: sample, mah: 0.0, seconds: 0.0,
+            first_counter: sample.counter, watt_seconds: 0.0, power_seconds: 0.0,
+            peak_watts: sample.watts, peak_temp: sample.temp, bands: [0.0; 10], band_delta: [0; 10] });
         saved
     }
 
     fn persist(&self) {
-        let data: String = self.estimates.iter().map(|e| format!("{},{:.6},{},{}\n", e.delta, e.mah,
-            e.timestamp.unwrap_or(0), e.seconds.unwrap_or(0))).collect();
+        let data: String = self.estimates.iter().map(|e| format!("{},{:.6},{},{},{}\n", e.delta, e.mah,
+            e.timestamp.unwrap_or(0), e.seconds.unwrap_or(0), e.counter_mah.map_or_else(String::new, |v| format!("{v:.6}")))).collect();
         let tmp = format!("{DATA}/charge-sessions.tmp");
         if fs::write(&tmp, data).is_ok() {
             let _ = fs::rename(tmp, format!("{DATA}/charge-sessions.csv"));
@@ -257,7 +286,18 @@ impl ChargeTracker {
             format!("{{\"delta\":{},\"capacity_mah\":{:.0},\"time\":{},\"seconds\":{}}}",
                 e.delta, e.mah * 100.0 / e.delta as f64, opt_u64(e.timestamp), opt_u64(e.seconds))
         ).collect::<Vec<_>>().join(",");
-        format!("\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"learning_percent\":{learning},\"excluded_samples\":{},\"session_samples\":[{samples}]",
+        let counter_coverage: i64 = accepted.iter().filter(|e| e.counter_mah.is_some()).map(|e| e.delta).sum();
+        let counter_total: f64 = accepted.iter().filter_map(|e| e.counter_mah).sum();
+        let counter_capacity = if counter_coverage > 0 { format!("{:.0}", counter_total * 100.0 / counter_coverage as f64) } else { "null".into() };
+        let live = self.active.map_or_else(|| "null".into(), |s| {
+            let avg = if s.power_seconds > 0.0 { format!("{:.2}", s.watt_seconds / s.power_seconds) } else { "null".into() };
+            let peak = s.peak_watts.map_or_else(|| "null".into(), |v| format!("{v:.2}"));
+            let bands = (0..10).filter(|&i| s.bands[i] >= 60.0 && s.band_delta[i] > 0)
+                .map(|i| format!("{{\"start\":{},\"rate_per_hour\":{:.2}}}", i * 10, s.band_delta[i] as f64 * 3600.0 / s.bands[i]))
+                .collect::<Vec<_>>().join(",");
+            format!("{{\"seconds\":{:.0},\"charge_mah\":{:.1},\"average_watts\":{avg},\"peak_watts\":{peak},\"peak_temp_deci_c\":{},\"bands\":[{bands}]}}", s.seconds, s.mah, opt(s.peak_temp))
+        });
+        format!("\"counter_capacity_mah\":{counter_capacity},\"live_session\":{live},\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"learning_percent\":{learning},\"excluded_samples\":{},\"session_samples\":[{samples}]",
             accepted.len(), self.estimates.len() - accepted.len())
     }
 }
@@ -420,7 +460,9 @@ fn run() {
         let sample = match (pct, current) {
             (Some(pct), Some(ua)) if status == "Charging" && (0..=100).contains(&pct)
                 && ua != 0 && (-10_000_000..=10_000_000).contains(&ua) =>
-                Some(Sample { at: Instant::now(), pct, ua }),
+                Some(Sample { at: Instant::now(), pct, ua,
+                    counter: number("charge_counter").filter(|v| *v > 0 && *v <= 30_000_000),
+                    watts: power_values(Some(ua), voltage).map(|p| p.0), temp: temp.filter(|v| (-400..=1000).contains(v)) }),
             _ => None,
         };
         if tracker.update(sample) { tracker.persist(); }
@@ -433,10 +475,11 @@ fn run() {
         let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"Estimated\",\"charging_speed_watts\":{speed_watts},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
-        if tick % 60 == 0 || (!previous_status.is_empty() && previous_status != status) {
+        if tick % 15 == 0 || (!previous_status.is_empty() && previous_status != status) {
             if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{DATA}/history.csv")) {
                 let screen = screen_state();
-                let _ = writeln!(f, "{now},{},{},{},{},{status},{screen}", opt(pct), opt(temp), opt(current), opt(voltage));
+                let counter = number("charge_counter").filter(|v| *v > 0 && *v <= 30_000_000);
+                let _ = writeln!(f, "{now},{},{},{},{},{status},{screen},{}", opt(pct), opt(temp), opt(current), opt(voltage), opt(counter));
             }
             if fs::metadata(format!("{DATA}/history.csv")).map_or(false, |m| m.len() > 2_000_000) {
                 let _ = fs::rename(format!("{DATA}/history.csv"), format!("{DATA}/history.prev.csv"));
@@ -548,7 +591,7 @@ mod tests {
     #[test]
     fn rejects_outliers_after_three_samples() {
         let estimates = [4000.0, 4020.0, 3980.0, 9000.0].map(|capacity| Estimate {
-            delta: 40, mah: capacity * 0.4, timestamp: None, seconds: None
+            delta: 40, mah: capacity * 0.4, timestamp: None, seconds: None, counter_mah: None
         });
         assert_eq!(consistent_estimates(&estimates).len(), 3);
     }
@@ -557,7 +600,8 @@ mod tests {
         let mut tracker = ChargeTracker::default();
         let start = Instant::now();
         for second in 0..=360 {
-            let sample = Sample { at: start + Duration::from_secs(second), pct: 20 + (second / 18) as i64, ua: -3_600_000 };
+            let sample = Sample { at: start + Duration::from_secs(second), pct: 20 + (second / 18) as i64, ua: -3_600_000,
+                counter: Some(1_000_000 + second as i64 * 1000), watts: Some(4.0), temp: Some(350) };
             assert!(!tracker.update(Some(sample)));
         }
         assert!(tracker.update(None));
@@ -565,9 +609,11 @@ mod tests {
         let estimate = tracker.estimates[0];
         assert_eq!(estimate.delta, 20);
         assert!((estimate.mah - 360.0).abs() < 0.01);
+        assert_eq!(estimate.counter_mah, Some(360.0));
         assert!(tracker.json().contains("\"session_capacity_mah\":1800"));
-        tracker.update(Some(Sample { at: start, pct: 20, ua: 1000000 }));
-        assert!(!tracker.update(Some(Sample { at: start + Duration::from_secs(60), pct: 40, ua: 1000000 })));
+        let sample = Sample { at: start, pct: 20, ua: 1000000, counter: None, watts: None, temp: None };
+        tracker.update(Some(sample));
+        assert!(!tracker.update(Some(Sample { at: start + Duration::from_secs(60), pct: 40, ..sample })));
         assert!(!tracker.update(None));
         assert_eq!(tracker.estimates.len(), 1);
     }

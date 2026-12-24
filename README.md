@@ -1,10 +1,13 @@
 # Battery Rust
 
 Experimental Magisk module for arm64 Android 13. It samples battery sysfs
-once per second and records a row every minute. History rotates at 2 MB.
+once per second and records a row every 15 seconds. History rotates at 2 MB.
 Charging status changes also create a history row. Notification refresh defaults
 to five seconds and can be changed in Settings. The dashboard refreshes every
-five seconds. Screen and charging timelines use recorded minute samples.
+five seconds. Screen and charging timelines use recorded samples.
+New history rows include the optional battery charge counter in microamp-hours.
+Session details compare counter changes with integrated current and show peak
+power, peak temperature and observed rates by 10-point battery level bands.
 Awake and deep sleep are not currently measured.
 The battery chart can show the last 24 hours or samples since the latest
 observed unplug/charging transition. If the transition is missing, it falls
