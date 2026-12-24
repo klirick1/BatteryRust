@@ -36,16 +36,9 @@ The signed companion APK is bundled in the module. To rebuild it, set
 `BATTERY_RUST_KEYSTORE` to the same private keystore for every release.
 Keep this key backed up privately. Changing it prevents in-place APK updates.
 
-## Control and recovery
+## Charging
 
-Charge control defaults to off. To opt in, create
-`/data/adb/battery-rust/config` as root with `control=1`, `high=80`,
-and `low=75` on separate lines. The daemon uses the X00TD
-`battery/charging_enabled` interface and resumes at the lower threshold
-or when the sensor is invalid or hot. Driver behavior has not been tested
-on-device. Do not run competing charge controllers.
-
-Set `control=0` to restore charging. Disable or uninstall the module in
-Magisk to stop it. If needed, as root write `1` to
-`/sys/class/power_supply/battery/charging_enabled` and reboot.
+Battery Rust only monitors charging. Android and the kernel manage charging
+limits. On upgrade, the daemon attempts to restore any pause recorded by an
+older Battery Rust version.
 History remains under `/data/adb/battery-rust` after uninstall.

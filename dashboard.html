@@ -30,7 +30,6 @@
 <svg id="chart" class="block w-full touch-pan-y overflow-visible" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>
 <div class="min-h-5 text-xs text-slate-400" id="selection"></div><div class="min-h-5 text-xs text-slate-400" id="empty"></div>
 <button class="mt-2 rounded-lg bg-slate-700 px-4 py-2 text-sm hover:bg-slate-600" onclick="historyLoad()">Refresh</button></section>
-<p class="text-xs text-slate-400">Charging control is configured locally in /data/adb/battery-rust/config.</p>
 </main>
 <script>
 const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
@@ -43,7 +42,7 @@ async function ramUpdate(){try{
 async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
-document.getElementById('status').textContent=v.status+(v.paused?' · charge limit active':'');
+document.getElementById('status').textContent=v.status;
 document.getElementById('temperature').textContent=fmt(v.temp_deci_c,10,'°C');
 document.getElementById('current').textContent=fmt(v.current_ua,1000,'mA');
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');

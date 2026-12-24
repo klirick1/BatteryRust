@@ -130,7 +130,8 @@ fn plugged(status: &str) -> Option<bool> {
         }
     }
 }
-fn restore() {
+// Restore only a charge pause owned by an older Battery Rust version.
+fn restore_legacy_pause() {
     let marker = format!("{DATA}/paused");
     if Path::new(&marker).exists() && fs::write(ENABLE, "1").is_ok() {
         let _ = fs::remove_file(marker);
@@ -138,14 +139,14 @@ fn restore() {
 }
 fn run() {
     let _ = fs::create_dir_all(DATA);
-    restore();
+    restore_legacy_pause();
     let listener = TcpListener::bind("127.0.0.1:8765").ok();
     if let Some(l) = &listener { let _ = l.set_nonblocking(true); }
     let mut tick = 0u32;
     let mut alerts = Alerts::default();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
-            restore();
+            restore_legacy_pause();
             break;
         }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
@@ -158,33 +159,7 @@ fn run() {
             alerts.update(pct, temp, plugged(&status));
             publish_power(current, voltage, &status);
         }
-        let config = read(format!("{DATA}/config"));
-        // Charging control requires explicit enable=1 and valid thresholds.
-        let mut enabled = false;
-        let (mut high, mut low) = (80, 75);
-        for line in config.lines() {
-            if let Some((k,v)) = line.split_once('=') {
-                match k.trim() {
-                    "control" => enabled = v.trim() == "1",
-                    "high" => high = v.trim().parse().unwrap_or(0),
-                    "low" => low = v.trim().parse().unwrap_or(0),
-                    _ => (),
-                }
-            }
-        }
-        let marker = format!("{DATA}/paused");
-        let valid = enabled && low >= 20 && high <= 95 && low < high && pct.is_some() && temp.is_some();
-        if !valid || temp.map_or(true, |v| v >= 450 || v < 0) {
-            restore();
-        } else if let Some(p) = pct {
-            if p <= low { restore(); }
-            else if p >= high && sensor("charging_enabled") == "1" && matches!(status.as_str(), "Charging" | "Full") && !Path::new(&marker).exists() {
-                // Record ownership before changing the driver, so a restart can restore it.
-                if fs::write(&marker, "1").is_ok() && fs::write(ENABLE, "0").is_err() { restore(); }
-            }
-        }
-        let paused = Path::new(&marker).exists();
-        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"status\":\"{}\",\"paused\":{paused}}}",
+        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
         if tick % 60 == 0 {

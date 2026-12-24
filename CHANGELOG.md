@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.5
+
+- Remove charging control and its dashboard instructions.
+- Restore a pause recorded by older versions on upgrade.
+
 ## 0.9.4
 
 - Give battery percentage and RAM Usage separate dashboard cards.
