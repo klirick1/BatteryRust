@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Separate Dashboard, Battery Health, History and Settings views.
+- Add battery power and a recent-discharge time estimate to the dashboard.
+- Move design capacity configuration to Settings.
+
 ## 0.11.0
 
 - Estimate capacity from integrated battery current across partial charging sessions.
