@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.3
+
+- Display temperature, current and voltage in separate responsive metric cards.
+
 ## 0.9.2
 
 - Declare UTF-8 in HTML and HTTP responses to fix dashboard symbols.
