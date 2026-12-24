@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.2
+
+- Remove redundant dashboard link labels while keeping cards tappable.
+
 ## 0.16.1
 
 - Open daemon memory details from the RAM card and show RSS, PSS and peak RSS.

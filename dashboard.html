@@ -15,7 +15,7 @@
  .nav-notify-full { font-size:clamp(9px,2.3vw,14px) }
  .card-link { color:#9bd7ff; display:inline-block; margin-top:6px; font-size:12px }
  .dashboard-card { position:relative }
- .dashboard-card .card-link::after { content:""; position:absolute; inset:0; border-radius:16px }
+ .dashboard-card .card-link { position:absolute; inset:0; margin:0; border-radius:16px }
  .dashboard-card:focus-within { outline:2px solid #7dd3fc; outline-offset:2px }
  .notification-option { display:flex; align-items:center; justify-content:space-between; gap:12px;
    padding:12px 0; border-bottom:1px solid #334155 }
@@ -70,13 +70,13 @@
 <p class="text-sm text-slate-400">Battery</p>
 <strong class="mt-1 block text-4xl text-emerald-300 sm:text-5xl" id="pct">—</strong>
 <p class="mt-1 text-xs text-slate-400" id="status">Connecting…</p>
-<a href="#history" class="card-link">History →</a>
+<a href="#history" class="card-link" aria-label="Open battery history"></a>
 </div>
 <div class="dashboard-card min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <p class="text-sm text-slate-400">RAM Usage</p>
 <b class="mt-1 block text-3xl text-sky-300 sm:text-4xl" id="ram-rss">—</b>
 <p class="mt-1 text-xs text-slate-400">Battery Rust</p>
-<a href="#memory" class="card-link">Memory details →</a>
+<a href="#memory" class="card-link" aria-label="Open Battery Rust memory details"></a>
 </div></section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -91,17 +91,16 @@
 <div class="dashboard-card rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <p class="text-sm text-slate-400">Battery health</p><b id="dashboard-health" class="mt-1 block text-2xl text-emerald-300">—</b>
 <p id="dashboard-health-source" class="mt-1 text-xs text-slate-400"></p>
-<a href="#health" class="card-link">View details →</a>
+<a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
 <div class="dashboard-card rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <p class="text-sm text-slate-400">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-sky-300">—</b>
 <p class="mt-2 text-xs text-slate-400">Recent discharge estimate</p>
-<a href="#history" class="card-link">History →</a>
+<a href="#history" class="card-link" aria-label="Open battery history"></a>
 </div>
 </section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4" aria-label="Battery measurements">
 <h2 class="mb-3 text-lg font-semibold">Live measurements</h2>
-<a href="#notifications" class="card-link mb-3">Notification settings →</a>
 <div class="measurements">
 <div class="measurement"><span>Temperature</span><b class="mint" id="temperature">—</b></div>
 <div class="measurement"><span>Current</span><b class="cool" id="current">—</b></div>
