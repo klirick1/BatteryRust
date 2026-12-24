@@ -19,17 +19,9 @@ fn mem_kib(text: &str, key: &str) -> Option<u64> {
 }
 
 fn ram_json() -> String {
-    let info = read("/proc/meminfo");
-    let total = mem_kib(&info, "MemTotal");
-    let available = mem_kib(&info, "MemAvailable");
-    let used = total.zip(available).map(|(t, a)| t.saturating_sub(a));
-    let swap_total = mem_kib(&info, "SwapTotal");
-    let swap_free = mem_kib(&info, "SwapFree");
-    let swap_used = swap_total.zip(swap_free).map(|(t, f)| t.saturating_sub(f));
     let rss = mem_kib(&read("/proc/self/status"), "VmRSS");
     let n = |v: Option<u64>| v.map_or_else(|| "null".into(), |x| x.to_string());
-    format!("{{\"total_kib\":{},\"available_kib\":{},\"used_kib\":{},\"swap_total_kib\":{},\"swap_used_kib\":{},\"daemon_rss_kib\":{}}}",
-        n(total), n(available), n(used), n(swap_total), n(swap_used), n(rss))
+    format!("{{\"daemon_rss_kib\":{}}}", n(rss))
 }
 
 #[derive(Default)]

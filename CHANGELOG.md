@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+- Show only Battery Rust daemon RSS in the dashboard memory section.
+- Remove system RAM and swap collection from the RAM endpoint.
+
 ## 0.8.1
 
 - Detach a worker that waits for Magisk's staging marker and installer cleanup.

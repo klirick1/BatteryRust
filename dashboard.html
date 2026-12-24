@@ -8,21 +8,11 @@ section{background:#242b35;border-radius:16px;padding:18px;margin:12px 0}strong{
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#b8c5d4}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
 #selection,#empty{font-size:13px;color:#b8c5d4;min-height:1.4em}
-.ram-track{height:14px;border-radius:8px;background:#414c59;overflow:hidden;margin:12px 0}
-.ram-fill{height:100%;width:0;background:#76b7ff;border-radius:8px;transition:width .3s}
-.ram-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;font-size:14px}
-.ram-grid div{background:#303945;border-radius:10px;padding:10px}
-.ram-grid b{display:block;font-size:18px}
 </style>
 <h1>Battery Rust</h1>
 <section><strong id="pct">—</strong><p id="status">Connecting…</p></section>
 <section id="metrics"></section>
-<section><h2>System RAM</h2><div id="ram-summary">Connecting…</div>
-<div class="ram-track" role="progressbar" aria-label="System RAM used" aria-valuemin="0" aria-valuemax="100"><div id="ram-fill" class="ram-fill"></div></div>
-<div class="ram-grid">
-<div>Available<b id="ram-available">—</b></div><div>Total<b id="ram-total">—</b></div>
-<div>Swap used / total<b id="ram-swap">—</b></div><div>Battery Rust RSS<b id="ram-rss">—</b></div>
-</div><p style="font-size:12px;color:#b8c5d4">Used = total minus available. Swap may include compressed zram.</p></section>
+<section><h2>Battery Rust RSS</h2><b id="ram-rss">—</b></section>
 <section><h2>Battery history</h2>
 <div class="legend"><span><i class="dot" style="background:#91e5bc"></i>Charging</span><span><i class="dot" style="background:#76b7ff"></i>Discharging / other</span></div>
 <svg id="chart" class="chart" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>
@@ -34,15 +24,9 @@ const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
 const mib=n=>Number.isFinite(n)?(n/1024).toFixed(1)+' MiB':'—';
 async function ramUpdate(){try{
  const r=await fetch('/ram',{cache:'no-store'});if(!r.ok)throw Error();
- const m=await r.json(),pct=m.total_kib>0&&Number.isFinite(m.used_kib)?Math.min(100,100*m.used_kib/m.total_kib):null;
- document.getElementById('ram-summary').textContent=pct===null?'RAM unavailable':mib(m.used_kib)+' used · '+pct.toFixed(1)+'%';
- document.getElementById('ram-fill').style.width=(pct||0)+'%';
- document.querySelector('.ram-track').setAttribute('aria-valuenow',pct||0);
- document.getElementById('ram-available').textContent=mib(m.available_kib);
- document.getElementById('ram-total').textContent=mib(m.total_kib);
- document.getElementById('ram-swap').textContent=mib(m.swap_used_kib)+' / '+mib(m.swap_total_kib);
+ const m=await r.json();
  document.getElementById('ram-rss').textContent=mib(m.daemon_rss_kib);
-}catch(e){document.getElementById('ram-summary').textContent='RAM data unavailable'}}
+}catch(e){document.getElementById('ram-rss').textContent='—'}}
 async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
