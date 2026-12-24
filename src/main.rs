@@ -1,4 +1,4 @@
-use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, process::{Command, Stdio}, thread, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, process::{Command, Stdio}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 
 const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
@@ -16,6 +16,104 @@ fn valid_design(value: &str) -> Option<u32> {
 
 fn design_capacity() -> Option<u32> {
     valid_design(&read(format!("{DATA}/design_mAh")))
+}
+
+#[derive(Clone, Copy)]
+struct Sample {
+    at: Instant,
+    pct: i64,
+    ua: i64,
+}
+
+#[derive(Clone, Copy)]
+struct Session {
+    first_pct: i64,
+    last: Sample,
+    mah: f64,
+    seconds: f64,
+}
+
+#[derive(Clone, Copy)]
+struct Estimate {
+    delta: i64,
+    mah: f64,
+}
+
+impl Session {
+    fn finish(self) -> Option<Estimate> {
+        let delta = self.last.pct - self.first_pct;
+        if delta < 10 || self.seconds < 120.0 { return None; }
+        let capacity = self.mah * 100.0 / delta as f64;
+        (100.0..=30000.0).contains(&capacity).then_some(Estimate { delta, mah: self.mah })
+    }
+}
+
+#[derive(Default)]
+struct ChargeTracker {
+    active: Option<Session>,
+    estimates: Vec<Estimate>,
+}
+
+impl ChargeTracker {
+    fn load() -> Self {
+        let estimates = read(format!("{DATA}/charge-sessions.csv")).lines().filter_map(|line| {
+            let (d, m) = line.split_once(',')?;
+            let delta: i64 = d.parse().ok()?;
+            let mah: f64 = m.parse().ok()?;
+            if !(10..=100).contains(&delta) || !(100.0..=30000.0).contains(&(mah * 100.0 / delta as f64)) {
+                return None;
+            }
+            Some(Estimate { delta, mah })
+        }).collect::<Vec<_>>();
+        Self { active: None, estimates: estimates.into_iter().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect() }
+    }
+
+    fn finish(&mut self) -> bool {
+        let Some(estimate) = self.active.take().and_then(Session::finish) else { return false };
+        self.estimates.push(estimate);
+        if self.estimates.len() > 20 { self.estimates.remove(0); }
+        true
+    }
+
+    fn update(&mut self, sample: Option<Sample>) -> bool {
+        let Some(sample) = sample else { return self.finish() };
+        if let Some(mut session) = self.active {
+            let seconds = sample.at.duration_since(session.last.at).as_secs_f64();
+            let valid = seconds > 0.0 && seconds <= 5.0
+                && sample.pct >= session.last.pct && sample.pct - session.last.pct <= 5
+                && sample.ua.signum() == session.last.ua.signum();
+            if valid {
+                session.mah += (sample.ua.abs() as f64 + session.last.ua.abs() as f64) * 0.5 * seconds / 3_600_000.0;
+                session.seconds += seconds;
+                session.last = sample;
+                self.active = Some(session);
+                return false;
+            }
+        }
+        let saved = self.finish();
+        self.active = Some(Session { first_pct: sample.pct, last: sample, mah: 0.0, seconds: 0.0 });
+        saved
+    }
+
+    fn persist(&self) {
+        let data: String = self.estimates.iter().map(|e| format!("{},{:.6}\n", e.delta, e.mah)).collect();
+        let tmp = format!("{DATA}/charge-sessions.tmp");
+        if fs::write(&tmp, data).is_ok() {
+            let _ = fs::rename(tmp, format!("{DATA}/charge-sessions.csv"));
+        }
+    }
+
+    fn json(&self) -> String {
+        let coverage: i64 = self.estimates.iter().map(|e| e.delta).sum();
+        let total: f64 = self.estimates.iter().map(|e| e.mah).sum();
+        let capacity = if coverage > 0 { format!("{:.0}", total * 100.0 / coverage as f64) } else { "null".into() };
+        let confidence = if self.estimates.len() >= 5 && coverage >= 200 { "Higher" }
+            else if self.estimates.len() >= 3 && coverage >= 100 { "Moderate" }
+            else if coverage > 0 { "Low" } else { "Collecting" };
+        let progress = self.active.map_or(0, |s| s.last.pct - s.first_pct);
+        format!("\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress}",
+            self.estimates.len())
+    }
 }
 
 fn form_content_type(value: &str) -> bool {
@@ -42,7 +140,7 @@ fn save_design_request(req: &str) -> bool {
         fs::rename(&tmp, format!("{DATA}/design_mAh")).is_ok()
 }
 
-fn health_json() -> String {
+fn health_json(tracker: &ChargeTracker) -> String {
     let health = match sensor("health").as_str() {
         "Good" => "Good", "Overheat" => "Overheat", "Dead" => "Dead",
         "Over voltage" | "Over Voltage" => "Over voltage",
@@ -55,7 +153,8 @@ fn health_json() -> String {
     let percent = full.zip(design).map(|(f, d)| f as f64 / d as f64 * 100.0);
     let percent = percent.map_or_else(|| "null".into(), |v| format!("{v:.1}"));
     let custom = design_capacity().map(|v| i64::from(v));
-    format!("{{\"health\":\"{health}\",\"cycles\":{},\"full_uah\":{},\"design_uah\":{},\"custom_design_mah\":{},\"health_percent\":{percent}}}",
+    let sessions = tracker.json();
+    format!("{{\"health\":\"{health}\",\"cycles\":{},\"full_uah\":{},\"design_uah\":{},\"custom_design_mah\":{},\"health_percent\":{percent},{sessions}}}",
         opt(number("cycle_count").filter(|v| *v >= 0)), opt(full), opt(design), opt(custom))
 }
 
@@ -193,6 +292,7 @@ fn run() {
     if let Some(l) = &listener { let _ = l.set_nonblocking(true); }
     let mut tick = 0u32;
     let mut alerts = Alerts::default();
+    let mut tracker = ChargeTracker::load();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
             restore_legacy_pause();
@@ -204,6 +304,13 @@ fn run() {
         let current = number("current_now");
         let voltage = number("voltage_now");
         let status = sensor("status");
+        let sample = match (pct, current) {
+            (Some(pct), Some(ua)) if status == "Charging" && (0..=100).contains(&pct)
+                && ua != 0 && (-10_000_000..=10_000_000).contains(&ua) =>
+                Some(Sample { at: Instant::now(), pct, ua }),
+            _ => None,
+        };
+        if tracker.update(sample) { tracker.persist(); }
         if tick % 15 == 0 {
             alerts.update(pct, temp, plugged(&status));
             publish_power(current, voltage, &status);
@@ -248,7 +355,7 @@ fn run() {
                 } else if req.starts_with("GET /ram ") {
                     ("application/json", ram_json())
                 } else if req.starts_with("GET /health ") {
-                    ("application/json", health_json())
+                    ("application/json", health_json(&tracker))
                 } else if req.starts_with("GET /dashboard.css ") {
                     ("text/css", include_str!("../dashboard.css").to_owned())
                 } else if req.starts_with("GET /history ") {
@@ -276,7 +383,26 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{mem_kib, opt, power_values, valid_design, save_design_request, form_content_type};
+    use super::{mem_kib, opt, power_values, valid_design, save_design_request, form_content_type, ChargeTracker, Sample, Instant, Duration};
+    #[test]
+    fn integrates_partial_charging_and_rejects_gaps() {
+        let mut tracker = ChargeTracker::default();
+        let start = Instant::now();
+        for second in 0..=180 {
+            let sample = Sample { at: start + Duration::from_secs(second), pct: 20 + (second / 12) as i64, ua: -3_600_000 };
+            assert!(!tracker.update(Some(sample)));
+        }
+        assert!(tracker.update(None));
+        assert_eq!(tracker.estimates.len(), 1);
+        let estimate = tracker.estimates[0];
+        assert_eq!(estimate.delta, 15);
+        assert!((estimate.mah - 180.0).abs() < 0.01);
+        assert!(tracker.json().contains("\"session_capacity_mah\":1200"));
+        tracker.update(Some(Sample { at: start, pct: 20, ua: 1000000 }));
+        assert!(!tracker.update(Some(Sample { at: start + Duration::from_secs(60), pct: 40, ua: 1000000 })));
+        assert!(!tracker.update(None));
+        assert_eq!(tracker.estimates.len(), 1);
+    }
     #[test]
     fn accepts_browser_form_charset() {
         assert!(form_content_type("application/x-www-form-urlencoded;charset=UTF-8"));

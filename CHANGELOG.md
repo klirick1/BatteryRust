@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0
+
+- Estimate capacity from integrated battery current across partial charging sessions.
+- Show session count, coverage, heuristic confidence and estimated health on the dashboard.
+
 ## 0.10.2
 
 - Accept browser form submissions with a charset parameter when saving design capacity.

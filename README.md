@@ -37,6 +37,16 @@ Health section and press Save. The value is stored locally in
 `/data/adb/battery-rust/design_mAh`. The estimate compares reported full
 capacity with the entered value. Use the battery label or manufacturer rating.
 
+Charging-session estimates integrate the battery's reported current while
+charging and divide the accumulated charge by the percentage increase.
+Sessions require at least a 10 percentage-point increase and two minutes of
+continuous samples. Gaps, current sign changes and percentage reversals split
+sessions. The latest 20 accepted sessions are saved locally in
+`/data/adb/battery-rust/charge-sessions.csv`. Confidence labels are heuristics
+based on session count and total percentage coverage. Sensor accuracy, rounded
+percentages and background use can affect the estimate. Cycle count is shown
+separately and is not used in the calculation.
+
 The signed companion APK is bundled in the module. To rebuild it, set
 `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_BUILD_TOOLS` and `ANDROID_JAR` and run
 `bash companion/build.sh` before `bash build.sh`. Set
