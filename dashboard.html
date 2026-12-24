@@ -8,9 +8,12 @@
 <body class="min-h-screen bg-slate-950 font-sans text-slate-100">
 <main class="mx-auto max-w-2xl space-y-4 px-4 py-6 sm:px-6">
 <h1 class="text-3xl font-bold tracking-tight">Battery Rust</h1>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><strong class="text-5xl text-emerald-300" id="pct">—</strong><p class="mt-2 text-slate-400" id="status">Connecting…</p></section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5">
+<div class="flex items-center justify-between gap-3">
+<div><strong class="text-5xl text-emerald-300" id="pct">—</strong><p class="mt-2 text-slate-400" id="status">Connecting…</p></div>
+<div class="text-right"><p class="text-xs text-slate-400">Battery Rust RSS</p><b class="text-sky-300" id="ram-rss">—</b></div>
+</div></section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-5 text-sm text-slate-300" id="metrics"></section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><h2 class="text-lg font-semibold">Battery Rust RSS</h2><b class="text-sky-300" id="ram-rss">—</b></section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><h2 class="text-lg font-semibold">Battery history</h2>
 <div class="my-3 flex flex-wrap gap-4 text-xs text-slate-400"><span><i class="mr-1 inline-block size-2.5 rounded-full bg-emerald-300"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full bg-sky-400"></i>Discharging / other</span></div>
 <svg id="chart" class="block w-full touch-pan-y overflow-visible" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- Place Battery Rust RSS beside the battery percentage in the dashboard.
+
 ## 0.9.0
 
 - Restyle the responsive dashboard with locally compiled Tailwind CSS.
