@@ -121,7 +121,12 @@
 <div id="history-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery History</h2>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">Recent recorded samples</p>
+<p class="text-sm text-slate-400">Charging and discharging sessions from recorded samples.</p>
+<div class="mt-3 flex flex-wrap gap-2" id="history-filters">
+<button data-filter="All" class="rounded-lg bg-slate-700 px-3 py-2 text-sm">All</button>
+<button data-filter="Charging" class="rounded-lg bg-slate-800 px-3 py-2 text-sm">Charging</button>
+<button data-filter="Discharging" class="rounded-lg bg-slate-800 px-3 py-2 text-sm">Discharging</button>
+</div>
 <div id="history-list" class="mt-3 space-y-2"></div>
 <button class="mt-2 rounded-lg bg-slate-700 px-4 py-2 text-sm hover:bg-slate-600" onclick="historyLoad()">Refresh</button></section>
 </div>
@@ -276,14 +281,58 @@ function remainingEstimate(){
  const minutes=Math.round(last.pct*elapsed/drop/60);
  target.textContent=Math.floor(minutes/60)+'h '+(minutes%60)+'m';
 }
+let historyFilter='All';
+document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
+ historyFilter=button.dataset.filter;historyList();
+}));
+function sessionGroups(rows){
+ const groups=[];let group=null;
+ rows.forEach(p=>{
+  if(!['Charging','Discharging'].includes(p.status)){group=null;return;}
+  if(!group||group.status!==p.status||p.time-group.rows[group.rows.length-1].time>180){
+   group={status:p.status,rows:[]};groups.push(group);
+  }
+  group.rows.push(p);
+ });
+ return groups;
+}
+function sessionChart(rows){
+ const chart=document.createElementNS(ns,'svg');
+ chart.setAttribute('viewBox','0 0 320 92');chart.setAttribute('role','img');
+ chart.setAttribute('aria-label','Battery percentage during session');
+ const first=rows[0].time,last=rows[rows.length-1].time;
+ const line=document.createElementNS(ns,'polyline');
+ line.setAttribute('points',rows.map(p=>(8+(p.time-first)/Math.max(1,last-first)*304)+','+(82-p.pct*0.72)).join(' '));
+ line.setAttribute('fill','none');line.setAttribute('stroke',rows[0].status==='Charging'?'#78e7ba':'#9bd7ff');
+ line.setAttribute('stroke-width','2.5');chart.appendChild(line);return chart;
+}
 function historyList(){
  const list=document.getElementById('history-list');
+ const open=new Set([...list.querySelectorAll('details[open]')].map(d=>d.dataset.start));
  list.replaceChildren();
- if(!points.length){list.textContent='No recorded samples yet.';return;}
- points.slice(-60).reverse().forEach(p=>{
-  const row=document.createElement('div');
+ document.querySelectorAll('[data-filter]').forEach(b=>{
+  b.setAttribute('aria-pressed',String(b.dataset.filter===historyFilter));
+  b.className='rounded-lg px-3 py-2 text-sm '+(b.dataset.filter===historyFilter?'bg-sky-700':'bg-slate-800');
+ });
+ const groups=sessionGroups(points).filter(g=>historyFilter==='All'||g.status===historyFilter);
+ if(!groups.length){list.textContent='No recorded sessions yet.';return;}
+ groups.slice(-100).reverse().forEach(g=>{
+  const rows=g.rows,first=rows[0],last=rows[rows.length-1];
+  const row=document.createElement('details');
+  row.dataset.start=String(first.time);
   row.className='rounded-xl bg-slate-800 p-3 text-sm';
-  row.textContent=new Date(p.time*1000).toLocaleString()+' · '+p.pct+'% · '+p.status;
+  const summary=document.createElement('summary');
+  summary.className='cursor-pointer';
+  summary.textContent=g.status+' · '+first.pct+'% → '+last.pct+'% · '+new Date(first.time*1000).toLocaleString();
+  row.appendChild(summary);
+  const info=document.createElement('p');info.className='mt-2 text-xs text-slate-400';
+  const avg=key=>{const a=rows.map(p=>p[key]).filter(Number.isFinite);return a.length?a.reduce((s,v)=>s+v,0)/a.length:null;};
+  const temp=avg('temp'),current=avg('current'),power=avg('power');
+  const minutes=Math.round((last.time-first.time)/60);
+  info.textContent=minutes+' min observed · Avg '+(current===null?'—':current.toFixed(0)+' mA')+' · '+(power===null?'—':power.toFixed(1)+' W')+' · '+(temp===null?'—':(temp/10).toFixed(1)+' °C');
+  row.appendChild(info);
+  row.addEventListener('toggle',()=>{if(row.open&&!row.querySelector('svg'))row.appendChild(sessionChart(rows));});
+  if(open.has(row.dataset.start))row.open=true;
   list.appendChild(row);
  });
 }
@@ -292,8 +341,11 @@ async function historyLoad(){try{
  if(!r.ok)throw Error();
  points=(await r.text()).trim().split('\n').map(row=>{
   const fields=row.split(',');
-  return {time:Number(fields[0]),pct:fields[1]&&fields[1]!=='null'?Number(fields[1]):NaN,status:fields[5]};
- }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).sort((a,b)=>a.time-b.time).slice(-1440);
+  const num=i=>fields[i]&&fields[i]!=='null'?Number(fields[i]):NaN;
+  const current=num(3),voltage=num(4);
+  return {time:num(0),pct:num(1),temp:num(2),current:Number.isFinite(current)?Math.abs(current)/1000:NaN,
+   power:Number.isFinite(current)&&Number.isFinite(voltage)?Math.abs(current*voltage)/1e12:NaN,status:fields[5]};
+ }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).sort((a,b)=>a.time-b.time).slice(-43200);
  const all=points;
  historyList();remainingEstimate();
  points=all.filter(p=>p.time>=Date.now()/1000-86400);

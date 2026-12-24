@@ -362,7 +362,9 @@ fn run() {
                 } else if req.starts_with("GET /dashboard.css ") {
                     ("text/css", include_str!("../dashboard.css").to_owned())
                 } else if req.starts_with("GET /history ") {
-                    ("text/plain", read(format!("{DATA}/history.csv")))
+                    let previous = read(format!("{DATA}/history.prev.csv"));
+                    let current = read(format!("{DATA}/history.csv"));
+                    ("text/plain", format!("{previous}\n{current}"))
                 } else if req.starts_with("GET / ") {
                     ("text/html", include_str!("../dashboard.html").to_owned())
                 } else { continue };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- Group recorded history into charging and discharging sessions with filters.
+- Expand sessions to view observed duration, average measurements and percentage charts.
+- Include the previous rotated history file in history responses.
+
 ## 0.13.1
 
 - Remove unused chart space before the first accepted session.
