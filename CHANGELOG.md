@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Skip reinstalling an identical companion APK at boot.
+- Log package installation failures without interrupting the daemon.
+
 ## 0.6.0
 
 - Replace raw battery history with a touchable percentage chart.
