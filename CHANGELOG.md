@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.2
+
+- Align History disclosure arrows with session titles on mobile.
+
 ## 0.14.1
 
 - Separate session titles, dates and observed durations in History.
