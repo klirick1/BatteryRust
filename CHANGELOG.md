@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.3
+
+- Distinguish charging, discharging, and other battery states in the 24-hour chart.
+
 ## 0.17.2
 
 - Adapt measurement chart axis precision to the displayed range.
