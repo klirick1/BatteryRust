@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- Add charging speed badges using kernel charge type or estimated battery-side power.
+
 ## 0.18.1
 
 - Group battery bars into 15-minute intervals.

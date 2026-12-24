@@ -10,6 +10,22 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
+fn charging_speed(status: &str, charge_type: &str, current: Option<i64>, voltage: Option<i64>) -> (&'static str, &'static str) {
+    if status != "Charging" { return ("Not charging", "Status"); }
+    match charge_type.trim().to_ascii_lowercase().as_str() {
+        "fast" => return ("Fast", "Kernel"),
+        "trickle" => return ("Slow", "Kernel"),
+        "standard" | "normal" => return ("Normal", "Kernel"),
+        _ => (),
+    }
+    if let Some((watts, _, _)) = power_values(current, voltage) {
+        if watts > 0.0 && watts <= 100.0 {
+            return (if watts >= 7.5 { "Fast" } else if watts >= 3.0 { "Normal" } else { "Slow" }, "Estimated");
+        }
+    }
+    ("Unknown", "Unavailable")
+}
+
 fn screen_state() -> &'static str {
     // Android reports the interactive display state through PowerManager.
     let output = Command::new("/system/bin/dumpsys").args(["power"])
@@ -399,6 +415,7 @@ fn run() {
         let current = number("current_now");
         let voltage = number("voltage_now");
         let status = sensor("status");
+        let (speed, speed_source) = charging_speed(&status, &sensor("charge_type"), current, voltage);
         let sample = match (pct, current) {
             (Some(pct), Some(ua)) if status == "Charging" && (0..=100).contains(&pct)
                 && ua != 0 && (-10_000_000..=10_000_000).contains(&ua) =>
@@ -413,7 +430,7 @@ fn run() {
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
         }
-        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"status\":\"{}\"}}",
+        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
         if tick % 60 == 0 {
@@ -488,6 +505,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn charging_speed_prefers_kernel_and_labels_estimates() {
+        use super::charging_speed;
+        assert_eq!(charging_speed("Charging", "Fast", Some(500_000), Some(4_000_000)), ("Fast", "Kernel"));
+        assert_eq!(charging_speed("Charging", "Trickle", None, None), ("Slow", "Kernel"));
+        assert_eq!(charging_speed("Charging", "Taper", Some(1_250_000), Some(4_000_000)), ("Normal", "Estimated"));
+        assert_eq!(charging_speed("Charging", "", None, None), ("Unknown", "Unavailable"));
+        assert_eq!(charging_speed("Discharging", "Fast", None, None), ("Not charging", "Status"));
+    }
     #[test]
     fn recognizes_screen_states() {
         assert_eq!(super::parse_screen_state("  mWakefulness=Awake\n"), "On");

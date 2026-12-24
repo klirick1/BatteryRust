@@ -68,6 +68,7 @@
 <p class="text-sm text-slate-400">Battery</p>
 <strong class="mt-1 block text-4xl text-emerald-300 sm:text-5xl" id="pct">—</strong>
 <p class="mt-1 text-xs text-slate-400" id="status">Connecting…</p>
+<p id="charging-speed" class="mt-2 inline-block rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-400" aria-live="polite">—</p>
 <a href="#history" class="card-link" aria-label="Open battery history"></a>
 </div>
 <div class="dashboard-card min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4">
@@ -369,6 +370,11 @@ async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
 document.getElementById('status').textContent=v.status;
+const speed=document.getElementById('charging-speed');
+const labels={Fast:'Fast charging',Normal:'Normal charging',Slow:'Slow charging','Not charging':'Not charging',Unknown:'Charging speed unknown'};
+speed.textContent=(labels[v.charging_speed]||'Charging speed unknown')+(v.charging_speed_source==='Estimated'?' · Estimated':'');
+speed.className='mt-2 inline-block rounded-lg bg-slate-800 px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-emerald-300':v.charging_speed==='Normal'?'text-sky-300':v.charging_speed==='Slow'?'text-amber-300':'text-slate-400');
+speed.title=v.charging_speed_source==='Estimated'?'Estimated from battery-side power; charger capability may differ.':'Based on kernel charging status when available.';
 document.getElementById('temperature').textContent=fmt(v.temp_deci_c,10,'°C');
 document.getElementById('current').textContent=fmt(v.current_ua,1000,'mA');
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
