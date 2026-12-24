@@ -10,6 +10,21 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
+fn health_json() -> String {
+    let health = match sensor("health").as_str() {
+        "Good" => "Good", "Overheat" => "Overheat", "Dead" => "Dead",
+        "Over voltage" | "Over Voltage" => "Over voltage",
+        "Cold" => "Cold", "Unspecified failure" => "Unspecified failure",
+        _ => "Unknown",
+    };
+    let full = number("charge_full").filter(|v| *v > 0);
+    let design = number("charge_full_design").filter(|v| *v > 0);
+    let percent = full.zip(design).map(|(f, d)| f as f64 / d as f64 * 100.0);
+    let percent = percent.map_or_else(|| "null".into(), |v| format!("{v:.1}"));
+    format!("{{\"health\":\"{health}\",\"cycles\":{},\"full_uah\":{},\"design_uah\":{},\"health_percent\":{percent}}}",
+        opt(number("cycle_count").filter(|v| *v >= 0)), opt(full), opt(design))
+}
+
 fn mem_kib(text: &str, key: &str) -> Option<u64> {
     text.lines().find_map(|line| {
         let (name, value) = line.split_once(':')?;
@@ -182,6 +197,8 @@ fn run() {
                     ("application/json", json.clone())
                 } else if req.starts_with("GET /ram ") {
                     ("application/json", ram_json())
+                } else if req.starts_with("GET /health ") {
+                    ("application/json", health_json())
                 } else if req.starts_with("GET /dashboard.css ") {
                     ("text/css", include_str!("../dashboard.css").to_owned())
                 } else if req.starts_with("GET /history ") {

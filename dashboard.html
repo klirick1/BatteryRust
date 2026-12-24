@@ -25,6 +25,15 @@
 <div class="min-w-0 rounded-xl bg-slate-800 p-3"><p class="text-xs text-slate-400">Current</p><b class="mt-1 block whitespace-nowrap text-lg text-sky-300" id="current">—</b></div>
 <div class="col-span-2 min-w-0 rounded-xl bg-slate-800 p-3 min-[420px]:col-span-1"><p class="text-xs text-slate-400">Voltage</p><b class="mt-1 block whitespace-nowrap text-lg text-slate-100" id="voltage">—</b></div>
 </section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4" aria-label="Battery health">
+<h2 class="mb-3 text-lg font-semibold">Battery Health</h2>
+<div class="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
+<div class="rounded-xl bg-slate-800 p-3"><p class="text-xs text-slate-400">Status</p><b id="health-status" class="mt-1 block text-emerald-300">—</b></div>
+<div class="rounded-xl bg-slate-800 p-3"><p class="text-xs text-slate-400">Cycles</p><b id="health-cycles" class="mt-1 block">—</b></div>
+<div class="col-span-2 rounded-xl bg-slate-800 p-3 min-[420px]:col-span-1"><p class="text-xs text-slate-400">Full capacity</p><b id="health-full" class="mt-1 block">—</b></div>
+</div>
+<p id="health-estimate" class="mt-3 text-xs text-slate-400">Capacity health estimate unavailable</p>
+</section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><h2 class="text-lg font-semibold">Battery history</h2>
 <div class="my-3 flex flex-wrap gap-4 text-xs text-slate-400"><span><i class="mr-1 inline-block size-2.5 rounded-full bg-emerald-300"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full bg-sky-400"></i>Discharging / other</span></div>
 <svg id="chart" class="block w-full touch-pan-y overflow-visible" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>
@@ -34,6 +43,15 @@
 <script>
 const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
 const mib=n=>Number.isFinite(n)?(n/1024).toFixed(1)+' MiB':'—';
+async function healthUpdate(){try{
+ const r=await fetch('/health',{cache:'no-store'});if(!r.ok)throw Error();
+ const h=await r.json();
+ document.getElementById('health-status').textContent=h.health||'Unknown';
+ document.getElementById('health-cycles').textContent=Number.isFinite(h.cycles)?h.cycles:'—';
+ document.getElementById('health-full').textContent=Number.isFinite(h.full_uah)?(h.full_uah/1000).toFixed(0)+' mAh':'—';
+ document.getElementById('health-estimate').textContent=Number.isFinite(h.health_percent)
+  ?'Full / design capacity: '+h.health_percent.toFixed(1)+'%':'Capacity health estimate unavailable (design capacity missing)';
+}catch(e){document.getElementById('health-estimate').textContent='Battery health data unavailable'}}
 async function ramUpdate(){try{
  const r=await fetch('/ram',{cache:'no-store'});if(!r.ok)throw Error();
  const m=await r.json();
@@ -90,7 +108,7 @@ async function historyLoad(){try{
  }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).slice(-1440).sort((a,b)=>a.time-b.time);
  draw();
 }catch(e){document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-update();ramUpdate();historyLoad();setInterval(update,10000);setInterval(ramUpdate,10000);setInterval(historyLoad,60000);
+update();ramUpdate();healthUpdate();historyLoad();setInterval(update,10000);setInterval(ramUpdate,10000);setInterval(healthUpdate,60000);setInterval(historyLoad,60000);
 </script>
 </body>
 </html>

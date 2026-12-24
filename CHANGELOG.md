@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- Add Battery Health status, cycle count and full capacity to the dashboard.
+- Estimate capacity health only when the kernel reports design capacity.
+
 ## 0.9.5
 
 - Remove charging control and its dashboard instructions.
