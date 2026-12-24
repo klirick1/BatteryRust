@@ -1,5 +1,6 @@
 /.build/
 /target/
+/node_modules/
 /companion/build/
 /companion/*.jks
 /module/battery-rust

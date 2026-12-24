@@ -1,24 +1,23 @@
 <!doctype html>
+<html lang="id">
+<head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Battery Rust</title>
-<style>
-body{font:16px system-ui;background:#15191f;color:#e7edf5;max-width:680px;margin:24px auto;padding:12px}
-section{background:#242b35;border-radius:16px;padding:18px;margin:12px 0}strong{font-size:2.5em;color:#91e5bc}pre{overflow:auto;font-size:12px}button{padding:10px;border:0;border-radius:8px}
-.chart{width:100%;display:block;touch-action:pan-y;overflow:visible}
-.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#b8c5d4}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
-#selection,#empty{font-size:13px;color:#b8c5d4;min-height:1.4em}
-</style>
-<h1>Battery Rust</h1>
-<section><strong id="pct">—</strong><p id="status">Connecting…</p></section>
-<section id="metrics"></section>
-<section><h2>Battery Rust RSS</h2><b id="ram-rss">—</b></section>
-<section><h2>Battery history</h2>
-<div class="legend"><span><i class="dot" style="background:#91e5bc"></i>Charging</span><span><i class="dot" style="background:#76b7ff"></i>Discharging / other</span></div>
-<svg id="chart" class="chart" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>
-<div id="selection"></div><div id="empty"></div>
-<button onclick="historyLoad()">Refresh</button></section>
-<p>Charging control is configured locally in /data/adb/battery-rust/config.</p>
+<link rel="stylesheet" href="/dashboard.css">
+</head>
+<body class="min-h-screen bg-slate-950 font-sans text-slate-100">
+<main class="mx-auto max-w-2xl space-y-4 px-4 py-6 sm:px-6">
+<h1 class="text-3xl font-bold tracking-tight">Battery Rust</h1>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><strong class="text-5xl text-emerald-300" id="pct">—</strong><p class="mt-2 text-slate-400" id="status">Connecting…</p></section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5 text-sm text-slate-300" id="metrics"></section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><h2 class="text-lg font-semibold">Battery Rust RSS</h2><b class="text-sky-300" id="ram-rss">—</b></section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-5"><h2 class="text-lg font-semibold">Battery history</h2>
+<div class="my-3 flex flex-wrap gap-4 text-xs text-slate-400"><span><i class="mr-1 inline-block size-2.5 rounded-full bg-emerald-300"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full bg-sky-400"></i>Discharging / other</span></div>
+<svg id="chart" class="block w-full touch-pan-y overflow-visible" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>
+<div class="min-h-5 text-xs text-slate-400" id="selection"></div><div class="min-h-5 text-xs text-slate-400" id="empty"></div>
+<button class="mt-2 rounded-lg bg-slate-700 px-4 py-2 text-sm hover:bg-slate-600" onclick="historyLoad()">Refresh</button></section>
+<p class="text-xs text-slate-400">Charging control is configured locally in /data/adb/battery-rust/config.</p>
+</main>
 <script>
 const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
 const mib=n=>Number.isFinite(n)?(n/1024).toFixed(1)+' MiB':'—';
@@ -78,3 +77,5 @@ async function historyLoad(){try{
 }catch(e){document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
 update();ramUpdate();historyLoad();setInterval(update,10000);setInterval(ramUpdate,10000);setInterval(historyLoad,60000);
 </script>
+</body>
+</html>

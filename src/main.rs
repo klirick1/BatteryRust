@@ -207,6 +207,8 @@ fn run() {
                     ("application/json", json.clone())
                 } else if req.starts_with("GET /ram ") {
                     ("application/json", ram_json())
+                } else if req.starts_with("GET /dashboard.css ") {
+                    ("text/css", include_str!("../dashboard.css").to_owned())
                 } else if req.starts_with("GET /history ") {
                     ("text/plain", read(format!("{DATA}/history.csv")))
                 } else if req.starts_with("GET / ") {

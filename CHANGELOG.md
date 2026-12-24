@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Restyle the responsive dashboard with locally compiled Tailwind CSS.
+- Embed the stylesheet in the Rust daemon for offline access.
+
 ## 0.8.2
 
 - Show only Battery Rust daemon RSS in the dashboard memory section.

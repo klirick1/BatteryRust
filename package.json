@@ -1,0 +1,11 @@
+{
+  "name": "battery-rust-dashboard",
+  "private": true,
+  "scripts": {
+    "css:build": "tailwindcss -i tailwind.css -o dashboard.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.1.18",
+    "tailwindcss": "4.1.18"
+  }
+}

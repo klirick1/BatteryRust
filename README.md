@@ -9,7 +9,9 @@ The local dashboard opens from the Magisk module action or at
 
 The build script looks for Rust and Android NDK in the sibling `toolchains/`
 directory. Override `RUSTUP_HOME`, `CARGO_HOME`, or `ANDROID_NDK_HOME` if needed.
-Run `bash build.sh`. The resulting ZIP can be
+Install Node.js and run `npm ci` once to install the pinned Tailwind CSS tools.
+Run `bash build.sh` to compile CSS and Rust. The generated stylesheet is
+embedded in the daemon and needs no network or Node.js on Android. The resulting ZIP can be
 installed in Magisk. Installation requires a reboot.
 
 After updating in Magisk, press the module's Action button to apply the staged

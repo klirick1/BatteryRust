@@ -8,6 +8,8 @@ export PATH="$CARGO_HOME/bin:$PATH"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$tools/ndk/android-ndk-r26d}"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
 test -x "$CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER" || { echo "Android NDK tidak ditemukan: $ANDROID_NDK_HOME" >&2; exit 1; }
+cd "$root"
+npm run css:build
 cargo test --manifest-path "$root/Cargo.toml"
 cargo build --manifest-path "$root/Cargo.toml" --release --target aarch64-linux-android
 cp "$root/target/aarch64-linux-android/release/battery-rust" "$root/module/battery-rust"
