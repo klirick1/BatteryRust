@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.2
+
+- Fix detail chart markers and value/time readouts.
+- Preserve selected live chart samples across automatic refreshes.
+
 ## 0.21.1
 
 - Refresh the dashboard with dark panels and a gradient battery chart.

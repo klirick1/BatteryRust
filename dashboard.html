@@ -517,25 +517,37 @@ drawLive('live-current','live-current-range',Number.isFinite(v.current_ua)?Math.
 drawLive('live-temp','live-temp-range',Number.isFinite(v.temp_deci_c)?v.temp_deci_c/10:NaN,'°C','#9bd7ff');
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
 const liveMetrics={'live-chart':[],'live-current':[],'live-temp':[]};
+const liveSelections={};
 function drawLive(id,rangeId,value,unit,color){
  const chart=document.getElementById(id),label=document.getElementById(rangeId),samples=liveMetrics[id];
  chart.replaceChildren();
+ chart.onpointerdown=null;chart.onpointermove=null;
  if(!Number.isFinite(value)){label.textContent='· Unavailable';return;}
- samples.push(value);if(samples.length>60)samples.shift();
- const lo=Math.min(...samples),hi=Math.max(...samples),span=hi-lo;
+ samples.push({value,time:Date.now()});if(samples.length>60)samples.shift();
+ const values=samples.map(s=>s.value),lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
  label.textContent='· '+lo.toFixed(1)+'–'+hi.toFixed(1)+' '+unit;
  const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);return n;};
  [8,30,52].forEach(y=>add('line',{x1:4,y1:y,x2:336,y2:y,stroke:'#36475a','stroke-width':1}));
  const y=v=>span===0?30:52-(v-lo)/span*44;
+ const x=i=>samples.length===1?336:4+i/(samples.length-1)*332;
  if(samples.length===1)add('circle',{cx:336,cy:30,r:3,fill:color});
- else add('polyline',{points:samples.map((v,i)=>(4+i/(samples.length-1)*332)+','+y(v)).join(' '),fill:'none',stroke:color,'stroke-width':2,'stroke-linejoin':'round'});
- const marker=add('circle',{r:4,fill:color,visibility:'hidden'});
+ else add('polyline',{points:samples.map((s,i)=>x(i)+','+y(s.value)).join(' '),fill:'none',stroke:color,'stroke-width':2,'stroke-linejoin':'round'});
+ const guide=add('line',{y1:4,y2:56,stroke:color,'stroke-dasharray':'3 3',visibility:'hidden','pointer-events':'none'});
+ const marker=add('circle',{r:4,fill:color,visibility:'hidden','pointer-events':'none'});
+ const show=i=>{
+  const sample=samples[i];if(!sample)return;
+  liveSelections[id]=sample.time;
+  guide.setAttribute('x1',x(i));guide.setAttribute('x2',x(i));guide.setAttribute('visibility','visible');
+  marker.setAttribute('cx',x(i));marker.setAttribute('cy',y(sample.value));marker.setAttribute('visibility','visible');
+  label.textContent='Selected · '+sample.value.toFixed(1)+' '+unit+' · '+new Date(sample.time).toLocaleTimeString();
+ };
+ const previous=samples.findIndex(s=>s.time===liveSelections[id]);
+ if(previous>=0)show(previous);else delete liveSelections[id];
  const select=e=>{
-  const rect=chart.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
-  const i=Math.round(fraction*(samples.length-1)),v=samples[i];
-  marker.setAttribute('cx',samples.length===1?336:4+i/(samples.length-1)*332);
-  marker.setAttribute('cy',y(v));marker.setAttribute('visibility','visible');
-  label.textContent='Selected · '+v.toFixed(1)+' '+unit;
+  const rect=chart.getBoundingClientRect();if(!rect.width)return;
+  const fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+  const i=Math.round(Math.max(0,Math.min(1,(fraction*340-4)/332))*(samples.length-1));
+  show(i);
  };
  chart.onpointerdown=select;
  chart.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
@@ -841,7 +853,7 @@ function renderMetric(){
  const pad=Math.max((max-min)*0.1,Math.abs(avg)*0.02,0.1);
  const lo=metric.nonnegative?Math.max(0,min-pad):min-pad,hi=max+pad;
  const x=t=>48+(t-(end-metricRange))/metricRange*298,y=v=>138-(v-lo)/(hi-lo)*110;
- const add=(tag,attrs,label)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(label!==undefined)n.textContent=label;chart.appendChild(n);};
+ const add=(tag,attrs,label)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(label!==undefined)n.textContent=label;chart.appendChild(n);return n;};
  add('text',{x:48,y:16,fill:'#aab9cd','font-size':11},metric.unit);
  const tickStep=(hi-lo)/4;
  const tickPrecision=Math.min(4,Math.max(1,Math.ceil(-Math.log10(tickStep))));
