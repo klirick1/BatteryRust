@@ -96,7 +96,7 @@
 <p id="dashboard-health-source" class="mt-1 text-xs text-slate-400"></p>
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
-<div class="dashboard-card rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<div class="dashboard-card col-span-2 rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <p class="text-sm text-slate-400">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-sky-300">—</b>
 <p class="mt-2 text-xs text-slate-400">Recent discharge estimate</p>
 <a href="#history" class="card-link" aria-label="Open battery history"></a>
@@ -122,6 +122,7 @@
 <div class="measurement"><span>Rate</span><b id="session-percent-rate">—</b></div>
 <div class="measurement"><span>Screen on</span><b id="session-on">—</b></div>
 <div class="measurement"><span>Screen off</span><b id="session-off">—</b></div>
+<div class="measurement"><span>Screen state unknown</span><b id="session-unknown">—</b></div>
 </div>
 <p class="mt-3 text-xs text-slate-400">Estimates use minute samples. Screen time is approximate and unavailable for older samples.</p>
 </section>
@@ -132,7 +133,7 @@
 <div id="metric-ranges" class="flex flex-wrap gap-2">
 <button data-range="60">1m</button><button data-range="600">10m</button><button data-range="3600">1h</button><button data-range="21600">6h</button>
 </div>
-<svg id="metric-chart" viewBox="0 0 360 160" role="img" aria-label="Measurement history" class="mt-3 block w-full"></svg>
+<svg id="metric-chart" viewBox="0 0 360 180" role="img" aria-label="Measurement history" class="mt-3 block w-full"></svg>
 <p id="metric-stats" class="mt-3 text-sm text-slate-400" role="status"></p>
 <p class="mt-2 text-xs text-slate-400">Recorded once per minute. Short ranges may contain only one sample.</p>
 </section>
@@ -411,23 +412,24 @@ const durationText=s=>Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';
 function sessionSummary(){
  const groups=sessionGroups(points), g=groups[groups.length-1];
  const put=(id,v)=>document.getElementById(id).textContent=v;
- const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off'];
+ const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off','session-unknown'];
  if(!g||Date.now()/1000-g.rows[g.rows.length-1].time>180){ids.forEach(id=>put(id,'—'));return;}
  const rows=g.rows,first=rows[0],last=rows[rows.length-1],seconds=last.time-first.time;
  const delta=last.pct-first.pct, rate=seconds>=60?(delta*3600/seconds):NaN;
- let mah=0, known=0, on=0, off=0, screen=0;
+ let mah=0, known=0, on=0, off=0, unknown=0;
  for(let i=1;i<rows.length;i++){
   const a=rows[i-1],b=rows[i],dt=b.time-a.time;
   if(dt<=0||dt>180)continue;
   if(Number.isFinite(a.current)&&Number.isFinite(b.current)){mah+=(a.current+b.current)*0.5*dt/3600;known+=dt;}
-  if(a.screen==='On'){on+=dt;screen+=dt;}else if(a.screen==='Off'){off+=dt;screen+=dt;}
+  if(a.screen==='On'){on+=dt;}else if(a.screen==='Off'){off+=dt;}else{unknown+=dt;}
  }
  const rateText=Number.isFinite(rate)?Math.abs(rate).toFixed(1)+'%/h':'Learning';
  put('session-rate',rateText);put('session-duration',g.status+' · '+durationText(seconds));
  put('session-time',durationText(seconds));put('session-delta',first.pct+'% → '+last.pct+'%');
  put('session-mah',known>0?Math.round(mah)+' mAh':'—');put('session-percent-rate',rateText);
- put('session-on',screen>0?durationText(on):'Unavailable');
- put('session-off',screen>0?durationText(off):'Unavailable');
+ put('session-on',on+off>0?durationText(on):'Unavailable');
+ put('session-off',on+off>0?durationText(off):'Unavailable');
+ put('session-unknown',durationText(unknown));
 }
 const metrics={
  'metric-temp':{title:'Battery temperature',unit:'°C',value:p=>p.temp/10},
@@ -451,9 +453,13 @@ function renderMetric(){
  if(!values.length){stats.textContent='No samples in this range.';return;}
  const nums=values.map(p=>p.value),min=Math.min(...nums),max=Math.max(...nums),avg=nums.reduce((a,b)=>a+b,0)/nums.length;
  const pad=Math.max((max-min)*0.1,Math.abs(avg)*0.02,0.1),lo=min-pad,hi=max+pad;
- const x=t=>42+(t-(end-metricRange))/metricRange*304,y=v=>130-(v-lo)/(hi-lo)*116;
+ const x=t=>48+(t-(end-metricRange))/metricRange*298,y=v=>138-(v-lo)/(hi-lo)*110;
  const add=(tag,attrs,label)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(label!==undefined)n.textContent=label;chart.appendChild(n);};
- for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;add('line',{x1:42,y1:y(v),x2:346,y2:y(v),stroke:'#46566a'});add('text',{x:38,y:y(v)+3,fill:'#aab9cd','font-size':9,'text-anchor':'end'},v.toFixed(1));}
+ add('text',{x:48,y:16,fill:'#aab9cd','font-size':11},metric.unit);
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;add('line',{x1:48,y1:y(v),x2:346,y2:y(v),stroke:'#46566a'});add('text',{x:44,y:y(v)+3,fill:'#aab9cd','font-size':10,'text-anchor':'end'},v.toFixed(1));}
+ const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ add('text',{x:48,y:160,fill:'#aab9cd','font-size':10},time(end-metricRange));
+ add('text',{x:346,y:160,fill:'#aab9cd','font-size':10,'text-anchor':'end'},time(end));
  add('polyline',{points:values.map(p=>x(p.time)+','+y(p.value)).join(' '),fill:'none',stroke:'#9bd7ff','stroke-width':2});
  if(values.length===1)add('circle',{cx:x(values[0].time),cy:y(values[0].value),r:3,fill:'#9bd7ff'});
  stats.textContent='Average '+avg.toFixed(2)+' '+metric.unit+' · Min '+min.toFixed(2)+' · Max '+max.toFixed(2)+' · '+values.length+' samples';

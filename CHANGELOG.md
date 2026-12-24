@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1
+
+- Expand the remaining-time card across the dashboard.
+- Show unclassified screen time and label measurement chart axes.
+
 ## 0.17.0
 
 - Add current session details, including approximate screen time and discharge rate.
