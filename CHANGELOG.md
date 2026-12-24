@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4
+
+- Give battery percentage and RAM Usage separate dashboard cards.
+- Keep RAM Usage limited to the Battery Rust daemon's RSS.
+
 ## 0.9.3
 
 - Display temperature, current and voltage in separate responsive metric cards.
