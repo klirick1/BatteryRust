@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.2
+
+- Adapt measurement chart axis precision to the displayed range.
+
 ## 0.17.1
 
 - Expand the remaining-time card across the dashboard.
