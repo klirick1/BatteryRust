@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.4
+
+- Show the watt number and W together on one line in the notification icon.
+
 ## 0.15.3
 
 - Use the full notification icon area for the watt number. The unit remains in the notification text.

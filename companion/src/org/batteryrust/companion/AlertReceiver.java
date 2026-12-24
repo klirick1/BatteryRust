@@ -31,10 +31,10 @@ public class AlertReceiver extends BroadcastReceiver {
         String label = watts + "W";
         // Use the full icon for the value. Android scales and tints this bitmap.
         paint.setTextSize(84);
-        if (paint.measureText(watts) > 92) paint.setTextSize(84 * 92 / paint.measureText(watts));
+        if (paint.measureText(label) > 92) paint.setTextSize(84 * 92 / paint.measureText(label));
         Rect bounds = new Rect();
-        paint.getTextBounds(watts, 0, watts.length(), bounds);
-        canvas.drawText(watts, 48, 48 - bounds.exactCenterY(), paint);
+        paint.getTextBounds(label, 0, label.length(), bounds);
+        canvas.drawText(label, 48, 48 - bounds.exactCenterY(), paint);
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent intent = PendingIntent.getActivity(context, 0, open,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
