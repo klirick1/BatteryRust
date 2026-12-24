@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+
+- Separate session titles, dates and observed durations in History.
+- Label short observations and add percentage and time axes to session charts.
+
 ## 0.14.0
 
 - Group recorded history into charging and discharging sessions with filters.

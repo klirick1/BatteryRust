@@ -23,6 +23,10 @@
  .measurement .mint { color:#78e7ba }
  #health-chart { width:100%; height:auto; display:block }
  #health-chart circle:focus { outline:none; stroke:#fff; stroke-width:3 }
+ .session-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:600; font-size:16px }
+ .session-meta { display:block; color:#aab9cd; font-size:12px; margin:4px 0 0 18px }
+ .session-badge { color:#aab9cd; font-size:11px; font-weight:400; border:1px solid #46566a; border-radius:10px; padding:2px 7px }
+ .session-plot { margin-top:12px; width:100%; height:auto; display:block }
  @media (min-width:540px) { .measurements { grid-template-columns:repeat(4,minmax(0,1fr)) } }
  @media (min-width:640px) { #chart { max-height:220px } }
 </style>
@@ -298,13 +302,33 @@ function sessionGroups(rows){
 }
 function sessionChart(rows){
  const chart=document.createElementNS(ns,'svg');
- chart.setAttribute('viewBox','0 0 320 92');chart.setAttribute('role','img');
+ chart.setAttribute('viewBox','0 0 340 135');chart.setAttribute('role','img');chart.setAttribute('class','session-plot');
  chart.setAttribute('aria-label','Battery percentage during session');
  const first=rows[0].time,last=rows[rows.length-1].time;
+ const add=(tag,attrs,label)=>{
+  const node=document.createElementNS(ns,tag);
+  Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
+  if(label!==undefined)node.textContent=label;
+  chart.appendChild(node);
+ };
+ for(const pct of [0,25,50,75,100]){
+  const y=105-pct*0.9;
+  add('line',{x1:38,y1:y,x2:330,y2:y,stroke:'#46566a','stroke-width':1});
+  add('text',{x:33,y:y+4,fill:'#aab9cd','font-size':10,'text-anchor':'end'},pct+'%');
+ }
  const line=document.createElementNS(ns,'polyline');
- line.setAttribute('points',rows.map(p=>(8+(p.time-first)/Math.max(1,last-first)*304)+','+(82-p.pct*0.72)).join(' '));
+ line.setAttribute('points',rows.map(p=>(38+(p.time-first)/Math.max(1,last-first)*292)+','+(105-p.pct*0.9)).join(' '));
  line.setAttribute('fill','none');line.setAttribute('stroke',rows[0].status==='Charging'?'#78e7ba':'#9bd7ff');
- line.setAttribute('stroke-width','2.5');chart.appendChild(line);return chart;
+ line.setAttribute('stroke-width','2.5');chart.appendChild(line);
+ if(rows.length===1){
+  const dot=document.createElementNS(ns,'circle');
+  dot.setAttribute('cx',38);dot.setAttribute('cy',105-rows[0].pct*0.9);
+  dot.setAttribute('r',3);dot.setAttribute('fill',rows[0].status==='Charging'?'#78e7ba':'#9bd7ff');chart.appendChild(dot);
+ }
+ const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+ add('text',{x:38,y:125,fill:'#aab9cd','font-size':10},time(first));
+ if(last>first)add('text',{x:330,y:125,fill:'#aab9cd','font-size':10,'text-anchor':'end'},time(last));
+ return chart;
 }
 function historyList(){
  const list=document.getElementById('history-list');
@@ -323,13 +347,22 @@ function historyList(){
   row.className='rounded-xl bg-slate-800 p-3 text-sm';
   const summary=document.createElement('summary');
   summary.className='cursor-pointer';
-  summary.textContent=g.status+' · '+first.pct+'% → '+last.pct+'% · '+new Date(first.time*1000).toLocaleString();
+  const heading=document.createElement('span');heading.className='session-heading inline-flex';
+  heading.textContent=g.status+' · '+first.pct+'% → '+last.pct+'%';
+  const minutes=Math.round((last.time-first.time)/60);
+  if(rows.length<3||minutes<2){
+   const badge=document.createElement('span');badge.className='session-badge';badge.textContent='Short observation';heading.appendChild(badge);
+  }
+  summary.appendChild(heading);
+  const meta=document.createElement('span');meta.className='session-meta';
+  const duration=minutes>0?Math.floor(minutes/60)+'h '+(minutes%60)+'m':'Under 1 min';
+  meta.textContent=new Date(first.time*1000).toLocaleString()+' · '+duration+' observed';
+  summary.appendChild(meta);
   row.appendChild(summary);
   const info=document.createElement('p');info.className='mt-2 text-xs text-slate-400';
   const avg=key=>{const a=rows.map(p=>p[key]).filter(Number.isFinite);return a.length?a.reduce((s,v)=>s+v,0)/a.length:null;};
   const temp=avg('temp'),current=avg('current'),power=avg('power');
-  const minutes=Math.round((last.time-first.time)/60);
-  info.textContent=minutes+' min observed · Avg '+(current===null?'—':current.toFixed(0)+' mA')+' · '+(power===null?'—':power.toFixed(1)+' W')+' · '+(temp===null?'—':(temp/10).toFixed(1)+' °C');
+  info.textContent='Average · '+(current===null?'—':current.toFixed(0)+' mA')+' · '+(power===null?'—':power.toFixed(1)+' W')+' · '+(temp===null?'—':(temp/10).toFixed(1)+' °C');
   row.appendChild(info);
   row.addEventListener('toggle',()=>{if(row.open&&!row.querySelector('svg'))row.appendChild(sessionChart(rows));});
   if(open.has(row.dataset.start))row.open=true;
