@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1
+
+- Fit live charts to card width from the first samples and add range labels with units.
+
 ## 0.20.0
 
 - Add configurable notification refresh and record charging status changes.
