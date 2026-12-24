@@ -5,72 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Battery Rust</title>
 <link rel="stylesheet" href="/dashboard.css">
-<style>
- [hidden] { display:none !important }
- .main-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
-   padding:5px; background:#151f30; border:1px solid #334155; border-radius:16px }
- .main-nav a { display:flex; align-items:center; justify-content:center; min-height:42px;
-   border-radius:12px; color:#aab9cd; font-size:clamp(10px,2.9vw,14px); font-weight:600; text-decoration:none }
- .main-nav a { min-width:0; overflow-wrap:anywhere; text-align:center }
- .card-link { color:#9bd7ff; display:inline-block; margin-top:6px; font-size:12px }
- .dashboard-card { position:relative }
- .dashboard-card .card-link { position:absolute; inset:0; margin:0; border-radius:16px }
- .dashboard-card:focus-within { outline:2px solid #7dd3fc; outline-offset:2px }
- .notification-option { display:flex; align-items:center; justify-content:space-between; gap:12px;
-   padding:12px 0; border-bottom:1px solid #334155 }
- .notification-option input { width:22px; height:22px; accent-color:#78e7ba; flex-shrink:0 }
- .main-nav a[aria-current="page"] { background:#25435b; color:#a9d8ff }
- .main-nav a:focus-visible { outline:2px solid #7dd3fc; outline-offset:2px }
- #chart { width:100%; height:auto; aspect-ratio:360/140; display:block }
- #chart, #metric-chart { touch-action:pan-y; cursor:crosshair }
- .chart-readout { min-height:44px; margin-top:8px; padding:8px 12px; border-radius:12px;
-   background:#1b2838; color:#dbeafe; font-size:13px; line-height:1.4 }
- .chart-readout:empty { display:none }
- .chart-readout strong { display:block; font-size:15px; color:#f1f5f9 }
- .chart-readout .charging { color:#78e7ba }
- .chart-readout .discharging { color:#9bd7ff }
- body { background:#151719; color:#e7e9ec }
- main { --panel:#222629; --panel-high:#292e32 }
- main section, .dashboard-card { border-color:#353b40 !important; background:var(--panel) !important; border-radius:20px !important }
- .measurement { background:var(--panel-high); border-color:#3a4045; border-radius:16px }
- .main-nav { background:var(--panel); border-color:#353b40 }
- .main-nav a[aria-current="page"] { background:#194b65; color:#b8e1ff }
- [data-period][aria-pressed="true"], [data-mode][aria-pressed="true"] { background:#07527a }
- .chart-readout { background:#292e32; border-left:3px solid #78e7ba }
- #selection:empty, #empty:empty { display:none }
- .measurements { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
- .measurement { min-width:0; border:1px solid #334155; border-radius:16px; background:#172337; padding:12px }
- .measurement span { display:block; color:#aab9cd; font-size:13px }
- .measurement b { display:block; margin-top:4px; font-size:clamp(17px,5vw,23px); font-weight:600; overflow-wrap:anywhere }
- .measurement .cool { color:#9bd7ff }
- .measurement .mint { color:#78e7ba }
- .measurement .live-plot { display:block; width:100%; height:auto; margin-top:8px }
- .measurement .live-range { margin-top:4px; font-size:11px; color:#aab9cd }
- .measurement.dashboard-card .card-link { inset:0 0 auto; height:52px }
- .live-plot { touch-action:pan-y; cursor:crosshair }
- #health-chart { width:100%; height:auto; display:block }
- #health-chart circle:focus { outline:none; stroke:#fff; stroke-width:3 }
- #learning-progress { appearance:none; -webkit-appearance:none; display:block; height:8px;
-   margin:6px 0 8px; border:0; border-radius:999px; overflow:hidden; background:#344256; accent-color:#78e7ba }
- #learning-progress::-webkit-progress-bar { background:#344256; border-radius:999px }
- #learning-progress::-webkit-progress-value { background:#78e7ba; border-radius:999px }
- #learning-progress::-moz-progress-bar { background:#78e7ba; border-radius:999px }
- .session-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-weight:600; font-size:16px }
- #history-list summary { display:block; list-style:none; position:relative; padding-left:22px; cursor:pointer }
- #history-list summary::-webkit-details-marker { display:none }
- #history-list summary::before { content:""; position:absolute; left:2px; top:5px;
-   width:8px; height:8px; border-right:2px solid #aab9cd; border-bottom:2px solid #aab9cd;
-   transform:rotate(-45deg) }
- #history-list details[open] > summary::before { transform:rotate(45deg); top:4px }
- #history-list summary:focus-visible { outline:2px solid #7dd3fc; outline-offset:4px; border-radius:4px }
- .session-meta { display:block; color:#aab9cd; font-size:12px; margin:4px 0 0 18px }
- .session-badge { color:#aab9cd; font-size:11px; font-weight:400; border:1px solid #46566a; border-radius:10px; padding:2px 7px }
- .session-plot { margin-top:12px; width:100%; height:auto; display:block }
- @media (min-width:540px) { .measurements { grid-template-columns:repeat(4,minmax(0,1fr)) } }
- @media (min-width:640px) { #chart { max-height:220px } }
-</style>
 </head>
-<body class="min-h-screen bg-slate-950 font-sans text-slate-100">
+<body class="min-h-screen bg-canvas font-sans text-slate-100">
 <main class="mx-auto max-w-2xl space-y-4 px-4 py-6 sm:px-6">
 <header class="flex items-center justify-between gap-3">
 <h1 class="text-3xl font-bold tracking-tight">Battery Rust</h1>
@@ -83,53 +19,53 @@
 </nav>
 <div id="dashboard-page" class="space-y-4">
 <section class="grid grid-cols-2 gap-3" aria-label="Battery and RAM">
-<div class="dashboard-card min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">Battery</p>
-<strong class="mt-1 block text-4xl text-emerald-300 sm:text-5xl" id="pct">—</strong>
-<p class="mt-1 text-xs text-slate-400" id="status">Connecting…</p>
-<p id="charging-speed" class="mt-2 inline-block rounded-lg bg-slate-800 px-2 py-1 text-xs text-slate-400" aria-live="polite">—</p>
+<div class="dashboard-card min-w-0 rounded-2xl border border-line bg-panel p-4">
+<p class="text-sm text-muted">Battery</p>
+<strong class="mt-1 block text-4xl text-charge sm:text-5xl" id="pct">—</strong>
+<p class="mt-1 text-xs text-muted" id="status">Connecting…</p>
+<p id="charging-speed" class="mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs text-muted" aria-live="polite">—</p>
 <a href="#battery" class="card-link" aria-label="Open battery details"></a>
 </div>
-<div class="dashboard-card min-w-0 rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">RAM Usage</p>
-<b class="mt-1 block text-3xl text-sky-300 sm:text-4xl" id="ram-rss">—</b>
-<p class="mt-1 text-xs text-slate-400">Battery Rust</p>
+<div class="dashboard-card min-w-0 rounded-2xl border border-line bg-panel p-4">
+<p class="text-sm text-muted">RAM Usage</p>
+<b class="mt-1 block text-3xl text-accent sm:text-4xl" id="ram-rss">—</b>
+<p class="mt-1 text-xs text-muted">Battery Rust</p>
 <a href="#memory" class="card-link" aria-label="Open Battery Rust memory details"></a>
 </div></section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <div class="flex flex-wrap items-center justify-between gap-2">
 <h2 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h2>
-<span class="text-xs text-slate-400">Recorded level</span>
+<span class="text-xs text-muted">Recorded level</span>
 </div>
 <div class="mt-2 flex gap-2" aria-label="Battery chart period">
 <button type="button" data-period="day" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-2 text-xs">Last 24h</button>
-<button type="button" data-period="unplug" aria-pressed="false" class="rounded-lg bg-slate-800 px-3 py-2 text-xs">Since unplug</button>
-<button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-slate-800 px-3 py-2 text-xs">Since charging</button>
+<button type="button" data-period="unplug" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since unplug</button>
+<button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since charging</button>
 </div>
 <div class="mt-2 flex flex-wrap gap-2" id="chart-modes">
 <button type="button" data-mode="line" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-1 text-xs">Line</button>
-<button type="button" data-mode="bar" aria-pressed="false" class="rounded-lg bg-slate-800 px-3 py-1 text-xs">Bars</button>
+<button type="button" data-mode="bar" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-1 text-xs">Bars</button>
 </div>
 <svg id="chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 140" role="img" aria-label="Battery percentage history"></svg>
 <p id="day-totals" class="text-sm text-slate-300" role="status">Calculating 24h totals</p>
-<p id="forecast-note" class="text-xs text-slate-400"></p>
-<div class="my-2 flex flex-wrap gap-4 text-xs text-slate-400"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
-<div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-slate-400" id="empty"></div>
+<p id="forecast-note" class="text-xs text-muted"></p>
+<div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
+<div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
 </section>
 <section class="grid grid-cols-2 gap-3">
-<div class="dashboard-card rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">Current session</p><b id="session-rate" class="mt-1 block text-2xl text-sky-300">—</b>
-<p id="session-duration" class="mt-2 text-xs text-slate-400"></p>
+<div class="dashboard-card rounded-2xl border border-line bg-panel p-4">
+<p class="text-sm text-muted">Current session</p><b id="session-rate" class="mt-1 block text-2xl text-accent">—</b>
+<p id="session-duration" class="mt-2 text-xs text-muted"></p>
 <a href="#session" class="card-link" aria-label="Open current session"></a>
 </div>
-<div class="dashboard-card rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">Battery health</p><b id="dashboard-health" class="mt-1 block text-2xl text-emerald-300">—</b>
-<p id="dashboard-health-source" class="mt-1 text-xs text-slate-400"></p>
+<div class="dashboard-card rounded-2xl border border-line bg-panel p-4">
+<p class="text-sm text-muted">Battery health</p><b id="dashboard-health" class="mt-1 block text-2xl text-charge">—</b>
+<p id="dashboard-health-source" class="mt-1 text-xs text-muted"></p>
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
-<div class="dashboard-card col-span-2 rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-sky-300">—</b>
-<p id="remaining-source" class="mt-2 text-xs text-slate-400">Recent battery trend</p>
+<div class="dashboard-card col-span-2 rounded-2xl border border-line bg-panel p-4">
+<p class="text-sm text-muted">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-accent">—</b>
+<p id="remaining-source" class="mt-2 text-xs text-muted">Recent battery trend</p>
 <div class="measurements mt-2">
 <div class="measurement"><span>Screen on</span><b id="remaining-on">—</b></div>
 <div class="measurement"><span>Screen off</span><b id="remaining-off">—</b></div>
@@ -137,31 +73,32 @@
 <a href="#history" class="card-link" aria-label="Open battery history"></a>
 </div>
 </section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4" aria-label="Battery measurements">
+<section class="rounded-2xl border border-line bg-panel p-4" aria-label="Battery measurements">
 <h2 class="mb-3 text-lg font-semibold">Live measurements</h2>
 <div class="measurements">
-<div class="measurement dashboard-card"><span>Battery temperature</span><b class="mint" id="temperature">—</b>
+<div class="measurement dashboard-card metric-temp"><span>Battery temperature</span><b class="mint" id="temperature">—</b>
 <svg id="live-temp" viewBox="0 0 340 60" role="img" aria-label="Recent battery temperature" class="live-plot"></svg>
 <span id="live-temp-range" class="live-range"></span><a href="#metric-temp" class="card-link" aria-label="Temperature graph"></a></div>
-<div class="measurement dashboard-card"><span>Electric current</span><b class="cool" id="current">—</b>
+<div class="measurement dashboard-card metric-current"><span>Electric current</span><b class="cool" id="current">—</b>
+<small class="metric-secondary"><span id="current-power">— W</span> · <span id="current-voltage">— V</span></small>
 <svg id="live-current" viewBox="0 0 340 60" role="img" aria-label="Recent electric current" class="live-plot"></svg>
 <span id="live-current-range" class="live-range"></span><a href="#metric-current" class="card-link" aria-label="Current graph"></a></div>
 <div class="measurement dashboard-card"><span>Voltage</span><b id="voltage">—</b><a href="#metric-voltage" class="card-link" aria-label="Voltage graph"></a></div>
-<div class="measurement dashboard-card"><span>Battery power</span><b class="cool" id="power">—</b>
+<div class="measurement dashboard-card metric-power"><span>Battery power</span><b class="cool" id="power">—</b>
 <svg id="live-chart" viewBox="0 0 340 60" role="img" aria-label="Recent battery power" class="live-plot"></svg>
 <span id="live-power-range" class="live-range"></span><a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 </div>
-<p class="mt-2 text-xs text-slate-400">Browser samples update every 5 seconds while this page is open. Each chart uses its own scale.</p>
+<p class="mt-2 text-xs text-muted">Browser samples update every 5 seconds while this page is open. Each chart uses its own scale.</p>
 </section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <h2 class="text-lg font-semibold">Activity · last 24h</h2>
 <div id="activity-timeline" class="mt-3 space-y-2"></div>
-<p class="mt-2 text-xs text-slate-400">Screen and charging states use minute samples. Awake and deep sleep require reliable system telemetry and are unavailable.</p>
+<p class="mt-2 text-xs text-muted">Screen and charging states use minute samples. Awake and deep sleep require reliable system telemetry and are unavailable.</p>
 </section>
 </div>
 <div id="session-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Current session</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <div class="measurements">
 <div class="measurement"><span>Observed duration</span><b id="session-time">—</b></div>
 <div class="measurement"><span>Percentage change</span><b id="session-delta">—</b></div>
@@ -175,12 +112,12 @@
 <div class="measurement"><span>Screen on charge</span><b id="charge-on">—</b></div>
 <div class="measurement"><span>Screen off charge</span><b id="charge-off">—</b></div>
 </div>
-<p class="mt-3 text-xs text-slate-400">Rates use percentage changes between minute samples assigned to the preceding screen state. Screen time is approximate and unavailable for older samples.</p>
+<p class="mt-3 text-xs text-muted">Rates use percentage changes between minute samples assigned to the preceding screen state. Screen time is approximate and unavailable for older samples.</p>
 </section>
 </div>
 <div id="battery-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery details</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="mb-3 text-lg font-semibold">Current readings</h3>
 <div class="measurements">
 <div class="measurement"><span>Battery level</span><b id="detail-level">—</b></div>
@@ -193,71 +130,75 @@
 <div class="measurement"><span>Battery voltage</span><b id="detail-voltage">—</b></div>
 <div class="measurement"><span>Temperature</span><b id="detail-temp">—</b></div>
 </div>
-<p class="mt-3 text-xs text-slate-400">Speed uses up to 10 battery-side power samples. The kernel phase describes the reported charging state. USB input power may differ.</p>
+<p class="mt-3 text-xs text-muted">Speed uses up to 10 battery-side power samples. The kernel phase describes the reported charging state. USB input power may differ.</p>
 </section>
 <a href="#history" class="card-link">View battery history →</a>
 <a href="#dashboard" class="card-link">Back to dashboard</a>
 </div>
 <div id="metric-page" class="space-y-4" hidden>
 <h2 id="metric-title" class="text-2xl font-semibold">Measurement</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <div id="metric-ranges" class="flex flex-wrap gap-2">
 <button data-range="60">1m</button><button data-range="600">10m</button><button data-range="3600">1h</button><button data-range="21600">6h</button>
 </div>
 <svg id="metric-chart" viewBox="0 0 360 180" role="img" aria-label="Measurement history" class="mt-3 block w-full"></svg>
 <div id="metric-selection" class="chart-readout" role="status"></div>
-<p id="metric-stats" class="mt-3 text-sm text-slate-400" role="status"></p>
-<p class="mt-2 text-xs text-slate-400">Recorded once per minute. Short ranges may contain only one sample.</p>
+<div id="metric-stats" class="metric-stats" role="status">
+<div><span>Average</span><b id="metric-average">—</b></div>
+<div><span>Minimum</span><b id="metric-minimum">—</b></div>
+<div><span>Maximum</span><b id="metric-maximum">—</b></div>
+</div>
+<p class="mt-2 text-xs text-muted">Recorded once per minute. Short ranges may contain only one sample.</p>
 </section>
 </div>
 <div id="health-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery Health</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4" aria-label="Battery health">
+<section class="rounded-2xl border border-line bg-panel p-4" aria-label="Battery health">
 <h3 class="mb-3 text-lg font-semibold">Battery readings</h3>
 <div class="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
-<div class="rounded-xl bg-slate-800 p-3"><p class="text-xs text-slate-400">Status</p><b id="health-status" class="mt-1 block text-emerald-300">—</b></div>
-<div class="rounded-xl bg-slate-800 p-3"><p class="text-xs text-slate-400">Cycles</p><b id="health-cycles" class="mt-1 block">—</b></div>
-<div class="col-span-2 rounded-xl bg-slate-800 p-3 min-[420px]:col-span-1"><p class="text-xs text-slate-400">Full capacity</p><b id="health-full" class="mt-1 block">—</b></div>
+<div class="rounded-xl bg-panel-high p-3"><p class="text-xs text-muted">Status</p><b id="health-status" class="mt-1 block text-charge">—</b></div>
+<div class="rounded-xl bg-panel-high p-3"><p class="text-xs text-muted">Cycles</p><b id="health-cycles" class="mt-1 block">—</b></div>
+<div class="col-span-2 rounded-xl bg-panel-high p-3 min-[420px]:col-span-1"><p class="text-xs text-muted">Full capacity</p><b id="health-full" class="mt-1 block">—</b></div>
 </div>
-<p id="health-estimate" class="mt-3 text-xs text-slate-400">Capacity health estimate unavailable</p>
-<p id="health-design" class="mt-2 text-sm text-slate-400"></p>
-<div class="mt-4 rounded-xl bg-slate-800 p-3">
+<p id="health-estimate" class="mt-3 text-xs text-muted">Capacity health estimate unavailable</p>
+<p id="health-design" class="mt-2 text-sm text-muted"></p>
+<div class="mt-4 rounded-xl bg-panel-high p-3">
 <h3 class="text-sm font-semibold">Charging-session estimate</h3>
-<p id="session-capacity" class="mt-1 text-xl text-emerald-300">Collecting samples</p>
-<p id="session-details" class="mt-1 text-xs text-slate-400"></p>
-<label for="learning-progress" class="mt-3 block text-xs text-slate-400" id="learning-label">Learning progress</label>
+<p id="session-capacity" class="mt-1 text-xl text-charge">Collecting samples</p>
+<p id="session-details" class="mt-1 text-xs text-muted"></p>
+<label for="learning-progress" class="mt-3 block text-xs text-muted" id="learning-label">Learning progress</label>
 <progress id="learning-progress" class="w-full" max="100" value="0"></progress>
-<p id="confidence-details" class="text-xs text-slate-400"></p>
-<p id="confidence-reason" class="mt-2 text-xs text-slate-400"></p>
-<p id="session-health" class="mt-1 text-xs text-slate-400"></p>
+<p id="confidence-details" class="text-xs text-muted"></p>
+<p id="confidence-reason" class="mt-2 text-xs text-muted"></p>
+<p id="session-health" class="mt-1 text-xs text-muted"></p>
 </div>
-<div class="mt-4 rounded-xl bg-slate-800 p-3">
+<div class="mt-4 rounded-xl bg-panel-high p-3">
 <h3 class="text-sm font-semibold">Capacity by charging session</h3>
-<p class="mt-1 text-xs text-slate-400">Each point is a recorded session, in chronological order when dated.</p>
+<p class="mt-1 text-xs text-muted">Each point is a recorded session, in chronological order when dated.</p>
 <svg id="health-chart" viewBox="0 0 340 180" role="img" aria-label="Estimated capacity per charging session" hidden></svg>
-<p id="health-chart-detail" class="text-xs text-slate-400" role="status"></p>
+<p id="health-chart-detail" class="text-xs text-muted" role="status"></p>
 </div>
 </section>
 </div>
 <div id="memory-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery Rust Memory</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <div class="measurements">
 <div class="measurement"><span>Resident memory (RSS)</span><b class="cool" id="memory-rss">—</b></div>
 <div class="measurement"><span>Proportional memory (PSS)</span><b class="mint" id="memory-pss">—</b></div>
 <div class="measurement"><span>Peak resident memory</span><b id="memory-peak">—</b></div>
 </div>
-<p class="mt-3 text-xs text-slate-400">Memory reported by the Battery Rust daemon. RSS includes shared pages. PSS counts a proportional share of them. Peak is measured since the process started.</p>
-<p class="mt-2 text-xs text-slate-400" id="memory-message" role="status"></p>
+<p class="mt-3 text-xs text-muted">Memory reported by the Battery Rust daemon. RSS includes shared pages. PSS counts a proportional share of them. Peak is measured since the process started.</p>
+<p class="mt-2 text-xs text-muted" id="memory-message" role="status"></p>
 </section>
 </div>
 <div id="settings-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Settings</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="text-lg font-semibold">Update intervals</h3>
 <form id="refresh-form" class="mt-3">
 <label for="refresh-seconds">Notification refresh</label>
-<select id="refresh-seconds" class="rounded-lg bg-slate-800 p-2">
+<select id="refresh-seconds" class="rounded-lg bg-panel-high p-2">
 <option value="1">1 second</option><option value="5">5 seconds</option>
 <option value="10">10 seconds</option><option value="15">15 seconds</option>
 <option value="30">30 seconds</option><option value="60">1 minute</option>
@@ -265,54 +206,54 @@
 <option value="1200">20 minutes</option><option value="1800">30 minutes</option><option value="3600">60 minutes</option>
 </select>
 <button type="submit" class="rounded-lg bg-sky-700 px-3 py-2">Save</button>
-<p class="text-xs text-slate-400">Dashboard updates every 5 seconds. Sensors are sampled every second. History is recorded every minute and when charging status changes.</p>
+<p class="text-xs text-muted">Dashboard updates every 5 seconds. Sensors are sampled every second. History is recorded every minute and when charging status changes.</p>
 <p id="refresh-message" role="status"></p>
 </form>
 </section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="text-lg font-semibold">Data management</h3>
 <label class="mt-3 block text-sm">New history session after
-<select id="session-gap" class="mt-2 block rounded-lg bg-slate-800 p-2">
+<select id="session-gap" class="mt-2 block rounded-lg bg-panel-high p-2">
 <option value="180">3 minute recording gap</option>
 <option value="600">10 minute recording gap</option>
 <option value="1800">30 minute recording gap</option>
 </select></label>
-<p class="mt-1 text-xs text-slate-400">Charging state changes always start a new session. This setting affects history grouping only.</p>
+<p class="mt-1 text-xs text-muted">Charging state changes always start a new session. This setting affects history grouping only.</p>
 <button id="export-history" type="button" class="rounded-lg bg-sky-700 px-3 py-2">Export history CSV</button>
 <label class="mt-3 block text-sm">Restore history CSV <input id="restore-history" type="file" accept=".csv,text/csv" class="block text-xs"></label>
 <button id="restore-button" type="button" class="mt-2 rounded-lg bg-slate-700 px-3 py-2">Restore selected file</button>
-<p id="restore-message" role="status" class="text-xs text-slate-400"></p>
-<p class="text-xs text-slate-400">Exports recorded battery history from this device.</p>
+<p id="restore-message" role="status" class="text-xs text-muted"></p>
+<p class="text-xs text-muted">Exports recorded battery history from this device.</p>
 </section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="text-lg font-semibold">Battery information</h3>
 <form id="design-form" class="mt-4">
 <label for="design-mah" class="text-sm text-slate-300">Design capacity (mAh)</label>
 <div class="mt-2 flex gap-2">
-<input id="design-mah" type="number" min="100" max="30000" step="1" required inputmode="numeric" placeholder="Enter mAh" class="min-w-0 flex-1 rounded-lg border border-slate-600 bg-slate-800 px-3 py-2">
+<input id="design-mah" type="number" min="100" max="30000" step="1" required inputmode="numeric" placeholder="Enter mAh" class="min-w-0 flex-1 rounded-lg border border-slate-600 bg-panel-high px-3 py-2">
 <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm" type="submit">Save</button>
-</div><p id="design-message" role="status" class="mt-1 text-xs text-slate-400"></p>
+</div><p id="design-message" role="status" class="mt-1 text-xs text-muted"></p>
 </form>
-<p class="mt-2 text-xs text-slate-400">Use the rated capacity printed on the battery or specified by its manufacturer.</p>
+<p class="mt-2 text-xs text-muted">Use the rated capacity printed on the battery or specified by its manufacturer.</p>
 </section>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="text-lg font-semibold">Notifications</h3>
-<p class="text-sm text-slate-400">Configure the live power indicator. Android notification permission must also be enabled.</p>
+<p class="text-sm text-muted">Configure the live power indicator. Android notification permission must also be enabled.</p>
 <form id="notification-form" class="mt-3">
-<label class="notification-option"><span>Live power icon <small class="block text-slate-400">Watts in the status bar</small></span><input type="checkbox" value="1"></label>
+<label class="notification-option"><span>Live power icon <small class="block text-muted">Watts in the status bar</small></span><input type="checkbox" value="1"></label>
 <button class="mt-4 rounded-lg bg-sky-700 px-4 py-2 text-sm" type="submit" disabled>Save</button>
-<p id="notification-message" role="status" class="mt-2 text-xs text-slate-400"></p>
+<p id="notification-message" role="status" class="mt-2 text-xs text-muted"></p>
 </form>
 </section>
 </div>
 <div id="history-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery History</h2>
-<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
-<p class="text-sm text-slate-400">Charging and discharging sessions from recorded samples.</p>
+<section class="rounded-2xl border border-line bg-panel p-4">
+<p class="text-sm text-muted">Charging and discharging sessions from recorded samples.</p>
 <div class="mt-3 flex flex-wrap gap-2" id="history-filters">
 <button data-filter="All" class="rounded-lg bg-slate-700 px-3 py-2 text-sm">All</button>
-<button data-filter="Charging" class="rounded-lg bg-slate-800 px-3 py-2 text-sm">Charging</button>
-<button data-filter="Discharging" class="rounded-lg bg-slate-800 px-3 py-2 text-sm">Discharging</button>
+<button data-filter="Charging" class="rounded-lg bg-panel-high px-3 py-2 text-sm">Charging</button>
+<button data-filter="Discharging" class="rounded-lg bg-panel-high px-3 py-2 text-sm">Discharging</button>
 </div>
 <div id="history-list" class="mt-3 space-y-2"></div>
 <button class="mt-2 rounded-lg bg-slate-700 px-4 py-2 text-sm hover:bg-slate-600" onclick="historyLoad()">Refresh</button></section>
@@ -459,14 +400,14 @@ function drawHealth(samples,average){
  };
  for(let i=0;i<=3;i++){
   const value=low+(high-low)*i/3, pos=y(value);
-  add('line',{x1:58,y1:pos,x2:328,y2:pos,stroke:'#46566a','stroke-width':1});
+  add('line',{x1:58,y1:pos,x2:328,y2:pos,stroke:'var(--color-chart-grid)','stroke-width':1});
   add('text',{x:53,y:pos+4,fill:'#aab9cd','font-size':10,'text-anchor':'end'},Math.round(value));
  }
- if(Number.isFinite(average))add('line',{x1:58,y1:y(average),x2:328,y2:y(average),stroke:'#78e7ba','stroke-dasharray':'5 4','stroke-width':2});
+ if(Number.isFinite(average))add('line',{x1:58,y1:y(average),x2:328,y2:y(average),stroke:'var(--color-charge)','stroke-dasharray':'5 4','stroke-width':2});
  shown.forEach((s,i)=>{
   const label=(Number.isFinite(s.time)&&s.time>0?new Date(s.time*1000).toLocaleString():'Undated session '+(i+1))
    +' · '+s.capacity_mah+' mAh · +'+s.delta+'%';
-  const dot=add('circle',{cx:x(i),cy:y(s.capacity_mah),r:4,fill:'#9bd7ff',tabindex:0,'aria-label':label});
+  const dot=add('circle',{cx:x(i),cy:y(s.capacity_mah),r:4,fill:'var(--color-accent)',tabindex:0,'aria-label':label});
   dot.addEventListener('click',()=>{detail.textContent=label});
   dot.addEventListener('focus',()=>{detail.textContent=label});
  });
@@ -493,7 +434,7 @@ document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Fast charging',Normal:'Normal charging',Slow:'Slow charging','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.textContent=(labels[v.charging_speed]||'Charging speed unknown')+(v.status==='Charging'&&Number.isFinite(v.charging_speed_watts)?' · '+v.charging_speed_watts.toFixed(1)+' W est.':'');
-speed.className='mt-2 inline-block rounded-lg bg-slate-800 px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-emerald-300':v.charging_speed==='Normal'?'text-sky-300':v.charging_speed==='Slow'?'text-amber-300':'text-slate-400');
+speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
 speed.title='Estimated from the last 10 battery-side power samples. Charger input power may differ.';
 const phase=document.getElementById('charging-phase');
 phase.textContent=v.status==='Charging'?(v.charging_phase||'Unknown'):'Not charging';
@@ -511,10 +452,12 @@ document.getElementById('current').textContent=fmt(v.current_ua,1000,'mA');
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
+document.getElementById('current-power').textContent=document.getElementById('power').textContent;
+document.getElementById('current-voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 const watts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
-drawLive('live-chart','live-power-range',watts,'W','#78e7ba');
-drawLive('live-current','live-current-range',Number.isFinite(v.current_ua)?Math.abs(v.current_ua)/1000:NaN,'mA','#c4b5fd');
-drawLive('live-temp','live-temp-range',Number.isFinite(v.temp_deci_c)?v.temp_deci_c/10:NaN,'°C','#9bd7ff');
+drawLive('live-chart','live-power-range',watts,'W','var(--color-charge)');
+drawLive('live-current','live-current-range',Number.isFinite(v.current_ua)?Math.abs(v.current_ua)/1000:NaN,'mA','var(--color-current)');
+drawLive('live-temp','live-temp-range',Number.isFinite(v.temp_deci_c)?v.temp_deci_c/10:NaN,'°C','var(--color-accent)');
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
 const liveMetrics={'live-chart':[],'live-current':[],'live-temp':[]};
 const liveSelections={};
@@ -572,7 +515,7 @@ document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click'
  document.querySelectorAll('[data-period]').forEach(x=>{
   const active=x.dataset.period===chartPeriod;
   x.setAttribute('aria-pressed',String(active));
-  x.className='rounded-lg px-3 py-2 text-xs '+(active?'bg-sky-700':'bg-slate-800');
+  x.className='rounded-lg px-3 py-2 text-xs '+(active?'bg-sky-700':'bg-panel-high');
  });
  draw();
 }));
@@ -581,7 +524,7 @@ document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener
  document.querySelectorAll('[data-mode]').forEach(b=>{
   const selected=b.dataset.mode===chartMode;
   b.setAttribute('aria-pressed',String(selected));
-  b.className='rounded-lg px-3 py-1 text-xs '+(selected?'bg-sky-700':'bg-slate-800');
+  b.className='rounded-lg px-3 py-1 text-xs '+(selected?'bg-sky-700':'bg-panel-high');
  });
  draw();
 }));
@@ -611,12 +554,12 @@ function activityTimeline(rows){
  container.replaceChildren();
  const end=Date.now()/1000,start=end-86400;
  for(const [label,color,match] of [
-  ['Screen On','#9bd7ff',p=>p.screen==='On'],
+  ['Screen On','var(--color-accent)',p=>p.screen==='On'],
   ['Screen Off','#94a3b8',p=>p.screen==='Off'],
   ['Charging','#91e5bc',p=>p.status==='Charging']
  ]){
   const row=document.createElement('div'),title=document.createElement('p');
-  title.className='text-xs text-slate-400';title.textContent=label;row.appendChild(title);
+  title.className='text-xs text-muted';title.textContent=label;row.appendChild(title);
   const bar=document.createElementNS(ns,'svg');
   bar.setAttribute('viewBox','0 0 360 12');bar.setAttribute('role','img');
   bar.setAttribute('aria-label',label+' observed activity over 24 hours');
@@ -696,7 +639,7 @@ function draw(){
   const bins=new Map(), interval=15*60;
   rows.forEach(p=>{const key=Math.floor((p.time-first)/interval);bins.set(key,p);});
   bins.forEach((p,key)=>{
-   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
+   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'var(--color-discharge)':'#94a3b8';
    el('line',{x1:x(first+key*interval+interval/2),y1:y(0),x2:x(first+key*interval+interval/2),y2:y(p.pct),stroke:color,'stroke-width':2,'stroke-linecap':'round'});
   });
   document.getElementById('forecast-note').textContent='Bars show the last sample in each 15-minute interval.';
@@ -707,7 +650,7 @@ function draw(){
   gradient.setAttribute('x2','0');gradient.setAttribute('y2','1');
   for(const [offset,opacity] of [['0','0.24'],['1','0.02']]){
    const stop=document.createElementNS(ns,'stop');stop.setAttribute('offset',offset);
-   stop.setAttribute('stop-color','#76b7ff');stop.setAttribute('stop-opacity',opacity);gradient.appendChild(stop);
+   stop.setAttribute('stop-color','var(--color-discharge)');stop.setAttribute('stop-opacity',opacity);gradient.appendChild(stop);
   }
   defs.appendChild(gradient);
   let segment=[];
@@ -724,12 +667,12 @@ function draw(){
  }
  rows.forEach((p,i)=>{
   if(chartMode==='bar')return;
-  const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
+  const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'var(--color-discharge)':'#94a3b8';
   if(i&&p.time-rows[i-1].time<=180){const prev=rows[i-1];el('line',{x1:x(prev.time),y1:y(prev.pct),x2:x(p.time),y2:y(p.pct),stroke:color,'stroke-width':2.5,'stroke-linecap':'round'});}
   else el('circle',{cx:x(p.time),cy:y(p.pct),r:3,fill:color});
  });
  if(forecast){
-  el('line',{x1:x(end),y1:y(last.pct),x2:x(forecast.time),y2:y(forecast.pct),stroke:'#76b7ff','stroke-width':2,'stroke-dasharray':'3 3'});
+  el('line',{x1:x(end),y1:y(last.pct),x2:x(forecast.time),y2:y(forecast.pct),stroke:'var(--color-discharge)','stroke-width':2,'stroke-dasharray':'3 3'});
   document.getElementById('forecast-note').textContent='Dashed line: projected discharge (up to 6h). Estimated remaining '+durationText(forecast.remaining)+'.';
  }
  const marker=el('g',{'pointer-events':'none',visibility:'hidden'});
@@ -743,7 +686,7 @@ function draw(){
   marker.setAttribute('visibility','visible');
   guide.setAttribute('x1',x(p.time));guide.setAttribute('x2',x(p.time));
   dot.setAttribute('cx',x(p.time));dot.setAttribute('cy',y(p.pct));
-  dot.setAttribute('fill',p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8');
+  dot.setAttribute('fill',p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'var(--color-discharge)':'#94a3b8');
   const title=document.createElement('strong');
   title.textContent=p.pct+'% · '+p.status;
   const date=document.createElement('span');
@@ -828,10 +771,10 @@ function sessionSummary(){
  }
 }
 const metrics={
- 'metric-temp':{title:'Battery temperature',unit:'°C',value:p=>p.temp/10},
- 'metric-current':{title:'Electric current',unit:'mA',value:p=>p.current},
- 'metric-voltage':{title:'Battery voltage',unit:'V',value:p=>p.voltage},
- 'metric-power':{title:'Battery power',unit:'W',nonnegative:true,value:p=>p.power}
+ 'metric-temp':{title:'Battery temperature',unit:'°C',color:'var(--color-accent)',value:p=>p.temp/10},
+ 'metric-current':{title:'Electric current',unit:'mA',color:'var(--color-current)',value:p=>p.current},
+ 'metric-voltage':{title:'Battery voltage',unit:'V',color:'var(--color-accent)',value:p=>p.voltage},
+ 'metric-power':{title:'Battery power',unit:'W',color:'var(--color-charge)',nonnegative:true,value:p=>p.power}
 };
 let metricRange=600;
 function renderMetric(){
@@ -841,14 +784,15 @@ function renderMetric(){
  document.getElementById('metric-title').textContent=metric.title;
  document.querySelectorAll('[data-range]').forEach(b=>{
   b.setAttribute('aria-pressed',String(Number(b.dataset.range)===metricRange));
-  b.className='rounded-lg px-3 py-2 text-sm '+(Number(b.dataset.range)===metricRange?'bg-sky-700':'bg-slate-800');
+  b.className='rounded-lg px-3 py-2 text-sm '+(Number(b.dataset.range)===metricRange?'bg-sky-700':'bg-panel-high');
  });
  const chart=document.getElementById('metric-chart'),stats=document.getElementById('metric-stats');
  chart.replaceChildren();
  const end=Date.now()/1000;
  const values=points.filter(p=>p.time>=end-metricRange&&p.time<=end)
   .map(p=>({time:p.time,value:metric.value(p)})).filter(p=>Number.isFinite(p.value));
- if(!values.length){stats.textContent='No samples in this range.';return;}
+ const stat=(id,value)=>{document.getElementById('metric-'+id).textContent=value};
+ if(!values.length){['average','minimum','maximum'].forEach(id=>stat(id,'—'));return;}
  const nums=values.map(p=>p.value),min=Math.min(...nums),max=Math.max(...nums),avg=nums.reduce((a,b)=>a+b,0)/nums.length;
  const pad=Math.max((max-min)*0.1,Math.abs(avg)*0.02,0.1);
  const lo=metric.nonnegative?Math.max(0,min-pad):min-pad,hi=max+pad;
@@ -857,7 +801,7 @@ function renderMetric(){
  add('text',{x:48,y:16,fill:'#aab9cd','font-size':11},metric.unit);
  const tickStep=(hi-lo)/4;
  const tickPrecision=Math.min(4,Math.max(1,Math.ceil(-Math.log10(tickStep))));
- for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;add('line',{x1:48,y1:y(v),x2:346,y2:y(v),stroke:'#46566a'});add('text',{x:44,y:y(v)+3,fill:'#aab9cd','font-size':10,'text-anchor':'end'},v.toFixed(tickPrecision));}
+ for(let i=0;i<=4;i++){const v=lo+(hi-lo)*i/4;add('line',{x1:48,y1:y(v),x2:346,y2:y(v),stroke:'var(--color-chart-grid)'});add('text',{x:44,y:y(v)+3,fill:'#aab9cd','font-size':10,'text-anchor':'end'},v.toFixed(tickPrecision));}
  const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  add('text',{x:48,y:160,fill:'#aab9cd','font-size':10},time(end-metricRange));
  add('text',{x:346,y:160,fill:'#aab9cd','font-size':10,'text-anchor':'end'},time(end));
@@ -871,13 +815,13 @@ function renderMetric(){
  }
  if(segment.length)segments.push(segment);
  for(const s of segments){
-  if(s.length===1)add('circle',{cx:x(s[0].time),cy:y(s[0].value),r:3,fill:'#9bd7ff'});
-  else add('polyline',{points:s.map(p=>x(p.time)+','+y(p.value)).join(' '),fill:'none',stroke:'#9bd7ff','stroke-width':2});
+  if(s.length===1)add('circle',{cx:x(s[0].time),cy:y(s[0].value),r:3,fill:metric.color});
+  else add('polyline',{points:s.map(p=>x(p.time)+','+y(p.value)).join(' '),fill:'none',stroke:metric.color,'stroke-width':2,'stroke-linejoin':'round'});
  }
  const marker=add('g',{'pointer-events':'none',visibility:'hidden'});
  const line=document.createElementNS(ns,'line'),dot=document.createElementNS(ns,'circle');
  line.setAttribute('y1',28);line.setAttribute('y2',138);line.setAttribute('stroke','#b8c5d4');line.setAttribute('stroke-dasharray','3 3');
- dot.setAttribute('r',4);dot.setAttribute('fill','#9bd7ff');marker.append(line,dot);
+ dot.setAttribute('r',4);dot.setAttribute('fill',metric.color);marker.append(line,dot);
  const readout=document.getElementById('metric-selection');readout.replaceChildren();
  const show=p=>{
   selectedMetricTime=p.time;
@@ -895,7 +839,7 @@ function renderMetric(){
  };
  chart.onpointerdown=select;
  chart.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
- stats.textContent='Average '+avg.toFixed(2)+' '+metric.unit+' · Min '+min.toFixed(2)+' · Max '+max.toFixed(2)+' · '+values.length+' samples';
+ for(const [id,value] of [['average',avg],['minimum',min],['maximum',max]])stat(id,value.toFixed(2)+' '+metric.unit);
 }
 document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{metricRange=Number(b.dataset.range);renderMetric();}));
 let historyFilter='All';
@@ -926,17 +870,17 @@ function sessionChart(rows){
  };
  for(const pct of [0,25,50,75,100]){
   const y=105-pct*0.9;
-  add('line',{x1:38,y1:y,x2:330,y2:y,stroke:'#46566a','stroke-width':1});
+  add('line',{x1:38,y1:y,x2:330,y2:y,stroke:'var(--color-chart-grid)','stroke-width':1});
   add('text',{x:33,y:y+4,fill:'#aab9cd','font-size':10,'text-anchor':'end'},pct+'%');
  }
  const line=document.createElementNS(ns,'polyline');
  line.setAttribute('points',rows.map(p=>(38+(p.time-first)/Math.max(1,last-first)*292)+','+(105-p.pct*0.9)).join(' '));
- line.setAttribute('fill','none');line.setAttribute('stroke',rows[0].status==='Charging'?'#78e7ba':'#9bd7ff');
+ line.setAttribute('fill','none');line.setAttribute('stroke',rows[0].status==='Charging'?'var(--color-charge)':'var(--color-accent)');
  line.setAttribute('stroke-width','2.5');chart.appendChild(line);
  if(rows.length===1){
   const dot=document.createElementNS(ns,'circle');
   dot.setAttribute('cx',38);dot.setAttribute('cy',105-rows[0].pct*0.9);
-  dot.setAttribute('r',3);dot.setAttribute('fill',rows[0].status==='Charging'?'#78e7ba':'#9bd7ff');chart.appendChild(dot);
+  dot.setAttribute('r',3);dot.setAttribute('fill',rows[0].status==='Charging'?'var(--color-charge)':'var(--color-accent)');chart.appendChild(dot);
  }
  const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  add('text',{x:38,y:125,fill:'#aab9cd','font-size':10},time(first));
@@ -949,7 +893,7 @@ function historyList(){
  list.replaceChildren();
  document.querySelectorAll('[data-filter]').forEach(b=>{
   b.setAttribute('aria-pressed',String(b.dataset.filter===historyFilter));
-  b.className='rounded-lg px-3 py-2 text-sm '+(b.dataset.filter===historyFilter?'bg-sky-700':'bg-slate-800');
+  b.className='rounded-lg px-3 py-2 text-sm '+(b.dataset.filter===historyFilter?'bg-sky-700':'bg-panel-high');
  });
  const groups=sessionGroups(points).filter(g=>historyFilter==='All'||g.status===historyFilter);
  if(!groups.length){list.textContent='No recorded sessions yet.';return;}
@@ -957,7 +901,7 @@ function historyList(){
   const rows=g.rows,first=rows[0],last=rows[rows.length-1];
   const row=document.createElement('details');
   row.dataset.start=String(first.time);
-  row.className='rounded-xl bg-slate-800 p-3 text-sm';
+  row.className='rounded-xl bg-panel-high p-3 text-sm';
   const summary=document.createElement('summary');
   summary.className='cursor-pointer';
   const heading=document.createElement('span');heading.className='session-heading inline-flex';
@@ -972,7 +916,7 @@ function historyList(){
   meta.textContent=new Date(first.time*1000).toLocaleString()+' · '+duration+' observed';
   summary.appendChild(meta);
   row.appendChild(summary);
-  const info=document.createElement('p');info.className='mt-2 text-xs text-slate-400';
+  const info=document.createElement('p');info.className='mt-2 text-xs text-muted';
   const avg=key=>{const a=rows.map(p=>p[key]).filter(Number.isFinite);return a.length?a.reduce((s,v)=>s+v,0)/a.length:null;};
   const temp=avg('temp'),current=avg('current'),power=avg('power');
   info.textContent='Average · '+(current===null?'—':current.toFixed(0)+' mA')+' · '+(power===null?'—':power.toFixed(1)+' W')+' · '+(temp===null?'—':(temp/10).toFixed(1)+' °C');

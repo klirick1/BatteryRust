@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.3
+
+- Consolidate dashboard styling into Tailwind v4 theme tokens and components.
+- Refine temperature, current and power cards with distinct chart colors.
+- Show watt and voltage alongside current, and add average/minimum/maximum detail statistics.
+
 ## 0.21.2
 
 - Fix detail chart markers and value/time readouts.
