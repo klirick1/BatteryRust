@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.0
+
+- Add 24-hour charge and usage totals and selectable chart styles.
+- Show screen-state session rates, discharge projections and health confidence explanations.
+
 ## 0.17.3
 
 - Distinguish charging, discharging, and other battery states in the 24-hour chart.
