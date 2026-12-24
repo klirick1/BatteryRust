@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- Detach a worker that waits for Magisk's staging marker and installer cleanup.
+- Log activation failures and leave the staged update available for manual Action.
+
 ## 0.8.0
 
 - Promote staged modules to the active Magisk directory after installation.
