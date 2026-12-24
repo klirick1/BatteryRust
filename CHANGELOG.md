@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Declare UTF-8 in HTML and HTTP responses to fix dashboard symbols.
+
 ## 0.9.1
 
 - Place Battery Rust RSS beside the battery percentage in the dashboard.

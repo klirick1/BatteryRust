@@ -214,7 +214,7 @@ fn run() {
                 } else if req.starts_with("GET / ") {
                     ("text/html", include_str!("../dashboard.html").to_owned())
                 } else { continue };
-                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {typ}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {typ}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
             }
         }
         tick = tick.wrapping_add(1);
