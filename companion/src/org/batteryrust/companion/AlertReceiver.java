@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 
@@ -28,13 +29,12 @@ public class AlertReceiver extends BroadcastReceiver {
         paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         paint.setTextAlign(Paint.Align.CENTER);
         String label = watts + "W";
-        // Android tints small icons and scales them down to status-bar size.
-        // Give the number most of the available height and keep the unit below it.
-        paint.setTextSize(57);
-        if (paint.measureText(watts) > 92) paint.setTextSize(57 * 92 / paint.measureText(watts));
-        canvas.drawText(watts, 48, 51, paint);
-        paint.setTextSize(29);
-        canvas.drawText("W", 48, 81, paint);
+        // Use the full icon for the value. Android scales and tints this bitmap.
+        paint.setTextSize(84);
+        if (paint.measureText(watts) > 92) paint.setTextSize(84 * 92 / paint.measureText(watts));
+        Rect bounds = new Rect();
+        paint.getTextBounds(watts, 0, watts.length(), bounds);
+        canvas.drawText(watts, 48, 48 - bounds.exactCenterY(), paint);
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent intent = PendingIntent.getActivity(context, 0, open,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);

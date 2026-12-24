@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.3
+
+- Use the full notification icon area for the watt number. The unit remains in the notification text.
+
 ## 0.15.2
 
 - Enlarge the watt value in the notification small icon and place W below it.
