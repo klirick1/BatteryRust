@@ -4,11 +4,19 @@
 <style>
 body{font:16px system-ui;background:#15191f;color:#e7edf5;max-width:680px;margin:24px auto;padding:12px}
 section{background:#242b35;border-radius:16px;padding:18px;margin:12px 0}strong{font-size:2.5em;color:#91e5bc}pre{overflow:auto;font-size:12px}button{padding:10px;border:0;border-radius:8px}
+.chart{width:100%;display:block;touch-action:pan-y;overflow:visible}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#b8c5d4}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+#selection,#empty{font-size:13px;color:#b8c5d4;min-height:1.4em}
 </style>
 <h1>Battery Rust</h1>
 <section><strong id="pct">—</strong><p id="status">Connecting…</p></section>
 <section id="metrics"></section>
-<section><h2>Charging history</h2><button onclick="historyLoad()">Refresh</button><pre id="hist"></pre></section>
+<section><h2>Battery history</h2>
+<div class="legend"><span><i class="dot" style="background:#91e5bc"></i>Charging</span><span><i class="dot" style="background:#76b7ff"></i>Discharging / other</span></div>
+<svg id="chart" class="chart" viewBox="0 0 360 210" role="img" aria-label="Battery percentage history"></svg>
+<div id="selection"></div><div id="empty"></div>
+<button onclick="historyLoad()">Refresh</button></section>
 <p>Charging control is configured locally in /data/adb/battery-rust/config.</p>
 <script>
 const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
@@ -18,6 +26,48 @@ document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
 document.getElementById('status').textContent=v.status+(v.paused?' · charge limit active':'');
 document.getElementById('metrics').textContent='Temperature '+fmt(v.temp_deci_c,10,'°C')+' · Current '+fmt(v.current_ua,1000,'mA')+' · Voltage '+fmt(v.voltage_uv,1000000,'V');
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
-async function historyLoad(){try{document.getElementById('hist').textContent=(await (await fetch('/history')).text()).trim().split('\n').slice(-100).reverse().join('\n')}catch(e){}}
-update();historyLoad();setInterval(update,10000);
+const svg=document.getElementById('chart'), ns='http://www.w3.org/2000/svg';
+let points=[];
+function el(name,attrs,text){
+ const node=document.createElementNS(ns,name);
+ Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
+ if(text!==undefined)node.textContent=text;
+ svg.appendChild(node);return node;
+}
+function draw(){
+ svg.replaceChildren();
+ const empty=document.getElementById('empty');
+ empty.textContent=points.length?'':'Belum ada riwayat baterai.';
+ if(!points.length)return;
+ const first=points[0].time,last=points[points.length-1].time;
+ const x=t=>40+(t-first)/Math.max(1,last-first)*306;
+ const y=p=>174-p*1.5;
+ for(let p=0;p<=100;p+=25){
+  el('line',{x1:40,y1:y(p),x2:346,y2:y(p),stroke:'#414c59','stroke-width':1});
+  el('text',{x:34,y:y(p)+4,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},p+'%');
+ }
+ const time=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+ el('text',{x:40,y:195,fill:'#b8c5d4','font-size':10},time(first));
+ el('text',{x:346,y:195,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(last));
+ points.forEach((p,i)=>{
+  const color=p.status==='Charging'?'#91e5bc':'#76b7ff';
+  if(i){const prev=points[i-1];el('line',{x1:x(prev.time),y1:y(prev.pct),x2:x(p.time),y2:y(p.pct),stroke:color,'stroke-width':2.5,'stroke-linecap':'round'});}
+  else el('circle',{cx:x(p.time),cy:y(p.pct),r:3,fill:color});
+ });
+ svg.onpointerdown=e=>{
+  const rect=svg.getBoundingClientRect(), pos=(e.clientX-rect.left)/rect.width*360;
+  const p=points.reduce((a,b)=>Math.abs(x(a.time)-pos)<Math.abs(x(b.time)-pos)?a:b);
+  document.getElementById('selection').textContent=new Date(p.time*1000).toLocaleString()+' · '+p.pct+'% · '+p.status;
+ };
+}
+async function historyLoad(){try{
+ const r=await fetch('/history',{cache:'no-store'});
+ if(!r.ok)throw Error();
+ points=(await r.text()).trim().split('\n').map(row=>{
+  const fields=row.split(',');
+  return {time:Number(fields[0]),pct:fields[1]&&fields[1]!=='null'?Number(fields[1]):NaN,status:fields[5]};
+ }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).slice(-1440).sort((a,b)=>a.time-b.time);
+ draw();
+}catch(e){document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
+update();historyLoad();setInterval(update,10000);setInterval(historyLoad,60000);
 </script>

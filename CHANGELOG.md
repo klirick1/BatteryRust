@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Replace raw battery history with a touchable percentage chart.
+- Distinguish charging and discharging by color and refresh every minute.
+
 ## 0.5.1
 
 - Fix companion installation on ROMs that reject streamed APK installation.
