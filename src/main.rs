@@ -157,6 +157,40 @@ fn form_content_type(value: &str) -> bool {
     value.split(';').next().map_or(false, |media| media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded"))
 }
 
+// Bit flags preserve the existing notification behavior until configured.
+fn notification_mask() -> u8 {
+    read(format!("{DATA}/notification-mask")).parse::<u8>().ok()
+        .filter(|v| *v <= 31).unwrap_or(31)
+}
+
+fn save_notifications_request(req: &str) -> bool {
+    let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
+    let header = |name: &str| headers.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then_some(value.trim())
+    });
+    if !headers.starts_with("POST /notifications ") ||
+        header("Host") != Some("127.0.0.1:8765") ||
+        header("Origin") != Some("http://127.0.0.1:8765") ||
+        !header("Content-Type").map_or(false, form_content_type) ||
+        header("Content-Length").and_then(|v| v.parse::<usize>().ok()) != Some(body.len()) {
+        return false;
+    }
+    let Some(mask) = body.strip_prefix("mask=").and_then(|v| v.parse::<u8>().ok())
+        .filter(|v| *v <= 31) else { return false };
+    let tmp = format!("{DATA}/notification-mask.tmp");
+    fs::write(&tmp, mask.to_string()).is_ok() &&
+        fs::rename(&tmp, format!("{DATA}/notification-mask")).is_ok()
+}
+
+fn cancel_power() {
+    let _ = Command::new("/system/bin/am")
+        .args(["broadcast", "--include-stopped-packages", "-n",
+            "org.batteryrust.companion/.AlertReceiver", "-a",
+            "org.batteryrust.companion.CANCEL_POWER"])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
 // Only same-origin JSON-like form posts from the local dashboard may change settings.
 fn save_design_request(req: &str) -> bool {
     let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
@@ -258,7 +292,7 @@ fn publish_power(current: Option<i64>, voltage: Option<i64>, status: &str) {
 }
 
 impl Alerts {
-    fn update(&mut self, pct: Option<i64>, temp: Option<i64>, plugged: Option<bool>) {
+    fn update(&mut self, pct: Option<i64>, temp: Option<i64>, plugged: Option<bool>, mask: u8) {
         if !self.initialized {
             self.low = pct.map_or(false, |p| p <= 20);
             self.high = pct.map_or(false, |p| p >= 80);
@@ -270,23 +304,23 @@ impl Alerts {
         if let Some(p) = pct {
             if p > 25 { self.low = false; }
             if p < 75 { self.high = false; }
-            if p <= 20 && !self.low {
+            if mask & 2 != 0 && p <= 20 && !self.low {
                 self.low = notify("battery-rust-low", "Baterai tersisa 20% atau kurang.");
             }
-            if p >= 80 && !self.high {
+            if mask & 4 != 0 && p >= 80 && !self.high {
                 self.high = notify("battery-rust-high", "Baterai mencapai 80% atau lebih.");
             }
         }
         if let Some(t) = temp {
             if t <= 420 { self.hot = false; }
-            if t >= 450 && !self.hot {
+            if mask & 8 != 0 && t >= 450 && !self.hot {
                 self.hot = notify("battery-rust-temp", "Suhu baterai mencapai 45°C atau lebih.");
             }
         }
         if let Some(connected) = plugged {
             if self.plugged.is_some() && self.plugged != Some(connected) {
                 let message = if connected { "Charger tersambung." } else { "Charger dilepas." };
-                if notify("battery-rust-charger", message) { self.plugged = Some(connected); }
+                if mask & 16 == 0 || notify("battery-rust-charger", message) { self.plugged = Some(connected); }
             } else { self.plugged = Some(connected); }
         }
     }
@@ -329,6 +363,7 @@ fn run() {
     if let Some(l) = &listener { let _ = l.set_nonblocking(true); }
     let mut tick = 0u32;
     let mut alerts = Alerts::default();
+    let mut power_enabled = true;
     let mut tracker = ChargeTracker::load();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
@@ -349,8 +384,11 @@ fn run() {
         };
         if tracker.update(sample) { tracker.persist(); }
         if tick % 15 == 0 {
-            alerts.update(pct, temp, plugged(&status));
-            publish_power(current, voltage, &status);
+            let mask = notification_mask();
+            alerts.update(pct, temp, plugged(&status), mask);
+            if mask & 1 != 0 { publish_power(current, voltage, &status); }
+            else if power_enabled { cancel_power(); }
+            power_enabled = mask & 1 != 0;
         }
         let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
@@ -385,7 +423,11 @@ fn run() {
                     }
                 }
                 let req = std::str::from_utf8(&buf).unwrap_or("");
-                let (typ, body) = if req.starts_with("POST /design ") {
+                let (typ, body) = if req.starts_with("POST /notifications ") {
+                    ("application/json", format!("{{\"saved\":{}}}", save_notifications_request(req)))
+                } else if req.starts_with("GET /notifications ") {
+                    ("application/json", format!("{{\"mask\":{}}}", notification_mask()))
+                } else if req.starts_with("POST /design ") {
                     ("application/json", format!("{{\"saved\":{}}}", save_design_request(req)))
                 } else if req.starts_with("GET /api ") {
                     ("application/json", json.clone())
@@ -422,7 +464,12 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{mem_kib, opt, power_values, valid_design, save_design_request, form_content_type, ChargeTracker, Sample, Instant, Duration, Estimate, consistent_estimates};
+    use super::{mem_kib, opt, power_values, valid_design, save_design_request, save_notifications_request, form_content_type, ChargeTracker, Sample, Instant, Duration, Estimate, consistent_estimates};
+    #[test]
+    fn rejects_invalid_notification_settings() {
+        assert!(!save_notifications_request("POST /notifications HTTP/1.1\r\nHost: evil.example\r\nOrigin: https://evil.example\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 7\r\n\r\nmask=31"));
+        assert!(!save_notifications_request("POST /notifications HTTP/1.1\r\nHost: 127.0.0.1:8765\r\nOrigin: http://127.0.0.1:8765\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 7\r\n\r\nmask=32"));
+    }
     #[test]
     fn rejects_outliers_after_three_samples() {
         let estimates = [4000.0, 4020.0, 3980.0, 9000.0].map(|capacity| Estimate {

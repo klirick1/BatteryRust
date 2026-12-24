@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.0
+
+- Add local notification preferences for live power and battery alerts.
+- Make dashboard cards open related pages and adjust mobile navigation.
+
 ## 0.15.4
 
 - Show the watt number and W together on one line in the notification icon.

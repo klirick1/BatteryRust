@@ -63,6 +63,10 @@ public class AlertReceiver extends BroadcastReceiver {
         context.getSystemService(NotificationManager.class).notify(tag, 1, notification);
     }
     @Override public void onReceive(Context context, Intent intent) {
+        if ("org.batteryrust.companion.CANCEL_POWER".equals(intent.getAction())) {
+            context.getSystemService(NotificationManager.class).cancel("battery-rust-power", 2);
+            return;
+        }
         if ("org.batteryrust.companion.POWER".equals(intent.getAction())) {
             String watts = intent.getStringExtra("watts");
             String detail = intent.getStringExtra("detail");
