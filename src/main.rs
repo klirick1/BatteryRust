@@ -29,6 +29,35 @@ fn notify(tag: &str, message: &str) -> bool {
         .status().map_or(false, |s| s.success())
 }
 
+fn power_values(current: Option<i64>, voltage: Option<i64>) -> Option<(f64, f64, f64)> {
+    let (i, v) = (current?, voltage?);
+    // Linux power_supply reports microamps and microvolts.
+    if i == i64::MIN || i.abs() > 20_000_000 || !(1_000_000..=6_000_000).contains(&v) {
+        return None;
+    }
+    let amps = i.abs() as f64 / 1_000_000.0;
+    let volts = v as f64 / 1_000_000.0;
+    Some((amps * volts, amps, volts))
+}
+
+fn publish_power(current: Option<i64>, voltage: Option<i64>, status: &str) {
+    if let Some((watts, amps, volts)) = power_values(current, voltage) {
+        let mode = match status {
+            "Charging" => "Charging",
+            "Discharging" => "Discharging",
+            "Full" => "Full",
+            _ => "Unknown",
+        };
+        let label = format!("{watts:.1}");
+        let detail = format!("{mode} · {amps:.2} A · {volts:.2} V · {watts:.1} W (battery)");
+        let _ = Command::new("/system/bin/am")
+            .args(["broadcast", "--include-stopped-packages", "-n",
+                "org.batteryrust.companion/.AlertReceiver", "-a",
+                "org.batteryrust.companion.POWER", "--es", "watts", &label, "--es", "detail", &detail])
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+}
+
 impl Alerts {
     fn update(&mut self, pct: Option<i64>, temp: Option<i64>, plugged: Option<bool>) {
         if !self.initialized {
@@ -113,6 +142,7 @@ fn run() {
         let status = sensor("status");
         if tick % 15 == 0 {
             alerts.update(pct, temp, plugged(&status));
+            publish_power(current, voltage, &status);
         }
         let config = read(format!("{DATA}/config"));
         // Charging control requires explicit enable=1 and valid thresholds.
@@ -186,7 +216,14 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::opt;
+    use super::{opt, power_values};
+    #[test]
+    fn battery_power_uses_micro_units() {
+        let (w, a, v) = power_values(Some(-1_000_000), Some(4_000_000)).unwrap();
+        assert_eq!((w, a, v), (4.0, 1.0, 4.0));
+        assert!(power_values(None, Some(4_000_000)).is_none());
+        assert!(power_values(Some(i64::MIN), Some(4_000_000)).is_none());
+    }
     #[test]
     fn missing_sensor_is_null() {
         assert_eq!(opt(None), "null");

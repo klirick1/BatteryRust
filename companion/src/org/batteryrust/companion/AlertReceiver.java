@@ -7,9 +7,40 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.Icon;
 
 public class AlertReceiver extends BroadcastReceiver {
     static final String CHANNEL = "battery_alerts";
+    static void power(Context context, String watts, String detail) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        String channelId = "battery_power";
+        manager.createNotificationChannel(new NotificationChannel(channelId, "Live battery power",
+            NotificationManager.IMPORTANCE_LOW));
+        Bitmap bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(Color.WHITE);
+        paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        paint.setTextAlign(Paint.Align.CENTER);
+        String label = watts + "W";
+        paint.setTextSize(44);
+        if (paint.measureText(label) > 92) paint.setTextSize(44 * 92 / paint.measureText(label));
+        canvas.drawText(label, 48, 48 - (paint.ascent() + paint.descent()) / 2, paint);
+        Intent open = new Intent(context, MainActivity.class);
+        PendingIntent intent = PendingIntent.getActivity(context, 0, open,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification notification = new Notification.Builder(context, channelId)
+            .setSmallIcon(Icon.createWithBitmap(bitmap))
+            .setContentTitle("Battery Rust · " + label).setContentText(detail)
+            .setContentIntent(intent).setOnlyAlertOnce(true).setOngoing(true)
+            .setShowWhen(false).build();
+        manager.notify("battery-rust-power", 2, notification);
+    }
     static void channel(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Battery alerts",
@@ -28,6 +59,14 @@ public class AlertReceiver extends BroadcastReceiver {
         context.getSystemService(NotificationManager.class).notify(tag, 1, notification);
     }
     @Override public void onReceive(Context context, Intent intent) {
+        if ("org.batteryrust.companion.POWER".equals(intent.getAction())) {
+            String watts = intent.getStringExtra("watts");
+            String detail = intent.getStringExtra("detail");
+            if (watts != null && detail != null && watts.length() <= 6 && detail.length() <= 200) {
+                try { power(context, watts, detail); } catch (SecurityException ignored) { }
+            }
+            return;
+        }
         if (!"org.batteryrust.companion.ALERT".equals(intent.getAction())) return;
         String tag = intent.getStringExtra("tag");
         String message = intent.getStringExtra("message");

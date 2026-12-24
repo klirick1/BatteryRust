@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Show battery-side watts in an ongoing notification icon.
+- Display current and voltage while charging and discharging, refreshed every 15 seconds.
+
 ## 0.3.0
 
 - Add Android companion for notification permissions, alerts and dashboard access.
