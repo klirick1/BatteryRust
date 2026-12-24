@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1
+
+- Highlight the active navigation page and compact the dashboard chart for phones.
+
 ## 0.12.0
 
 - Separate Dashboard, Battery Health, History and Settings views.
