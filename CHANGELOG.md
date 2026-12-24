@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Fix companion installation on ROMs that reject streamed APK installation.
+- Use the Magisk Action button to apply staged updates without reboot.
+- Remove the unreliable automatic installer hook.
+
 ## 0.5.0
 
 - Add a manual live-apply script for staged Magisk updates.

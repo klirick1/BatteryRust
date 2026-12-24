@@ -4,9 +4,13 @@ DATA=/data/adb/battery-rust
 mkdir -p "$DATA"
 chmod 700 "$DATA"
 while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 5; done
-if ! cat "$MODDIR/companion.apk" | pm install -r -S "$(wc -c < "$MODDIR/companion.apk")" - >>"$DATA/companion-install.log" 2>&1; then
+TMP=/data/local/tmp/battery-rust-companion-boot.apk
+cp "$MODDIR/companion.apk" "$TMP"
+chmod 644 "$TMP"
+if ! pm install -r "$TMP" >>"$DATA/companion-install.log" 2>&1; then
     echo "Companion installation failed" >>"$DATA/companion-install.log"
 fi
+rm -f "$TMP"
 rm -f "$DATA/stop"
 "$MODDIR/battery-rust" >>"$DATA/daemon.log" 2>&1 &
 daemon=$!

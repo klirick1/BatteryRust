@@ -7,13 +7,18 @@ chmod 700 "$DATA"
 [ -x "$SRC/battery-rust" ] && [ -f "$SRC/companion.apk" ] || exit 1
 [ ! -e /data/adb/modules/battery_rust/disable ] || { echo "Module disabled"; exit 1; }
 # Install the signed companion before stopping the working daemon.
-cat "$SRC/companion.apk" | pm install -r -S "$(wc -c < "$SRC/companion.apk")" - || exit 1
+TMP=/data/local/tmp/battery-rust-companion-$$.apk
+trap 'rm -f "$TMP"' EXIT
+cp "$SRC/companion.apk" "$TMP"
+chmod 644 "$TMP"
+pm install -r "$TMP" || exit 1
+rm -f "$TMP"
 touch "$DATA/stop"
 for n in 1 2 3 4 5 6 7 8 9 10; do
-    [ -z "$(pidof battery-rust 2>/dev/null || true)" ] && break
+    [ -z "$(pidof battery-rust battery-rust-live 2>/dev/null || true)" ] && break
     sleep 1
 done
-if [ -n "$(pidof battery-rust 2>/dev/null || true)" ]; then
+if [ -n "$(pidof battery-rust battery-rust-live 2>/dev/null || true)" ]; then
     echo "Daemon did not stop; leaving update staged"
     exit 1
 fi
