@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.3
+
+- Move kernel charging phase and battery readings to the battery details page.
+- Place live power, current and temperature charts inside their measurement cards.
+
 ## 0.20.2
 
 - Estimate charging speed from the last 10 battery power samples.
