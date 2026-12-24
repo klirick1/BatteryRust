@@ -30,6 +30,13 @@ charging. The module installs the Battery Rust companion at boot. Open it
 from the Magisk action or launcher and grant notification permission.
 Use its test button to verify delivery.
 
+## Battery health
+
+Enter the battery's rated design capacity in mAh in the dashboard's Battery
+Health section and press Save. The value is stored locally in
+`/data/adb/battery-rust/design_mAh`. The estimate compares reported full
+capacity with the entered value. Use the battery label or manufacturer rating.
+
 The signed companion APK is bundled in the module. To rebuild it, set
 `JAVA_HOME`, `ANDROID_HOME`, `ANDROID_BUILD_TOOLS` and `ANDROID_JAR` and run
 `bash companion/build.sh` before `bash build.sh`. Set

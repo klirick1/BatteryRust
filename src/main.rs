@@ -10,6 +10,34 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
+fn valid_design(value: &str) -> Option<u32> {
+    value.trim().parse::<u32>().ok().filter(|v| (100..=30000).contains(v))
+}
+
+fn design_capacity() -> Option<u32> {
+    valid_design(&read(format!("{DATA}/design_mAh")))
+}
+
+// Only same-origin JSON-like form posts from the local dashboard may change settings.
+fn save_design_request(req: &str) -> bool {
+    let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
+    let header = |name: &str| headers.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then_some(value.trim())
+    });
+    if !headers.starts_with("POST /design ") ||
+        header("Host") != Some("127.0.0.1:8765") ||
+        header("Origin") != Some("http://127.0.0.1:8765") ||
+        header("Content-Type") != Some("application/x-www-form-urlencoded") ||
+        header("Content-Length").and_then(|s| s.parse::<usize>().ok()) != Some(body.len()) {
+        return false;
+    }
+    let Some(value) = body.strip_prefix("mah=").and_then(valid_design) else { return false };
+    let tmp = format!("{DATA}/design_mAh.tmp");
+    fs::write(&tmp, value.to_string()).is_ok() &&
+        fs::rename(&tmp, format!("{DATA}/design_mAh")).is_ok()
+}
+
 fn health_json() -> String {
     let health = match sensor("health").as_str() {
         "Good" => "Good", "Overheat" => "Overheat", "Dead" => "Dead",
@@ -18,11 +46,13 @@ fn health_json() -> String {
         _ => "Unknown",
     };
     let full = number("charge_full").filter(|v| *v > 0);
-    let design = number("charge_full_design").filter(|v| *v > 0);
+    let design = design_capacity().map(|v| i64::from(v) * 1000)
+        .or_else(|| number("charge_full_design").filter(|v| *v > 0));
     let percent = full.zip(design).map(|(f, d)| f as f64 / d as f64 * 100.0);
     let percent = percent.map_or_else(|| "null".into(), |v| format!("{v:.1}"));
-    format!("{{\"health\":\"{health}\",\"cycles\":{},\"full_uah\":{},\"design_uah\":{},\"health_percent\":{percent}}}",
-        opt(number("cycle_count").filter(|v| *v >= 0)), opt(full), opt(design))
+    let custom = design_capacity().map(|v| i64::from(v));
+    format!("{{\"health\":\"{health}\",\"cycles\":{},\"full_uah\":{},\"design_uah\":{},\"custom_design_mah\":{},\"health_percent\":{percent}}}",
+        opt(number("cycle_count").filter(|v| *v >= 0)), opt(full), opt(design), opt(custom))
 }
 
 fn mem_kib(text: &str, key: &str) -> Option<u64> {
@@ -190,10 +220,26 @@ fn run() {
                 let Ok((mut stream, _)) = l.accept() else { break };
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                 let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
-                let mut buf = [0u8; 1024];
-                let n = stream.read(&mut buf).unwrap_or(0);
-                let req = std::str::from_utf8(&buf[..n]).unwrap_or("");
-                let (typ, body) = if req.starts_with("GET /api ") {
+                let mut buf = Vec::with_capacity(1024);
+                let mut chunk = [0u8; 512];
+                while buf.len() < 2048 {
+                    let Ok(n) = stream.read(&mut chunk) else { break };
+                    if n == 0 { break; }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Ok(text) = std::str::from_utf8(&buf) {
+                        if let Some((headers, body)) = text.split_once("\r\n\r\n") {
+                            let length = headers.lines().find_map(|line| {
+                                let (key, value) = line.split_once(':')?;
+                                key.eq_ignore_ascii_case("Content-Length").then(|| value.trim().parse::<usize>().ok()).flatten()
+                            }).unwrap_or(0);
+                            if body.len() >= length { break; }
+                        }
+                    }
+                }
+                let req = std::str::from_utf8(&buf).unwrap_or("");
+                let (typ, body) = if req.starts_with("POST /design ") {
+                    ("application/json", format!("{{\"saved\":{}}}", save_design_request(req)))
+                } else if req.starts_with("GET /api ") {
                     ("application/json", json.clone())
                 } else if req.starts_with("GET /ram ") {
                     ("application/json", ram_json())
@@ -226,7 +272,14 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{mem_kib, opt, power_values};
+    use super::{mem_kib, opt, power_values, valid_design, save_design_request};
+    #[test]
+    fn validates_design_capacity_and_rejects_cross_origin() {
+        assert_eq!(valid_design("5000"), Some(5000));
+        assert_eq!(valid_design("0"), None);
+        assert_eq!(valid_design("30001"), None);
+        assert!(!save_design_request("POST /design HTTP/1.1\r\nHost: evil.example\r\nOrigin: https://evil.example\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 8\r\n\r\nmah=5000"));
+    }
     #[test]
     fn parses_memory_fields() {
         let info = "MemTotal: 3000000 kB\nMemAvailable: 12345 kB\n";

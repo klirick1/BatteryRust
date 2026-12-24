@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- Allow setting design capacity in mAh from the local dashboard.
+- Persist the value on the device and use it for the health estimate.
+
 ## 0.10.0
 
 - Add Battery Health status, cycle count and full capacity to the dashboard.
