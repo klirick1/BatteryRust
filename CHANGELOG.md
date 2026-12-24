@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.3
+
+- Move notification preferences into Settings and redirect old notification links.
+
 ## 0.16.2
 
 - Remove redundant dashboard link labels while keeping cards tappable.

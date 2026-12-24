@@ -7,12 +7,11 @@
 <link rel="stylesheet" href="/dashboard.css">
 <style>
  [hidden] { display:none !important }
- .main-nav { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px;
+ .main-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px;
    padding:5px; background:#151f30; border:1px solid #334155; border-radius:16px }
  .main-nav a { display:flex; align-items:center; justify-content:center; min-height:42px;
    border-radius:12px; color:#aab9cd; font-size:clamp(10px,2.9vw,14px); font-weight:600; text-decoration:none }
  .main-nav a { min-width:0; overflow-wrap:anywhere; text-align:center }
- .nav-notify-full { font-size:clamp(9px,2.3vw,14px) }
  .card-link { color:#9bd7ff; display:inline-block; margin-top:6px; font-size:12px }
  .dashboard-card { position:relative }
  .dashboard-card .card-link { position:absolute; inset:0; margin:0; border-radius:16px }
@@ -62,7 +61,6 @@
 <a href="#health">Health</a>
 <a href="#history">History</a>
 <a href="#settings">Settings</a>
-<a href="#notifications" aria-label="Notifications" title="Notifications"><span class="nav-notify-full">Notifications</span></a>
 </nav>
 <div id="dashboard-page" class="space-y-4">
 <section class="grid grid-cols-2 gap-3" aria-label="Battery and RAM">
@@ -161,10 +159,8 @@
 </form>
 <p class="mt-2 text-xs text-slate-400">Use the rated capacity printed on the battery or specified by its manufacturer.</p>
 </section>
-</div>
-<div id="notifications-page" class="space-y-4" hidden>
-<h2 class="text-2xl font-semibold">Notifications</h2>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<h3 class="text-lg font-semibold">Notifications</h3>
 <p class="text-sm text-slate-400">Choose which Battery Rust notifications to receive. Android notification permission must also be enabled.</p>
 <form id="notification-form" class="mt-3">
 <label class="notification-option"><span>Live power icon <small class="block text-slate-400">Watts in the status bar</small></span><input type="checkbox" value="1"></label>
@@ -191,8 +187,9 @@
 </div>
 </main>
 <script>
-const pages=['dashboard','health','history','settings','notifications','memory'];
+const pages=['dashboard','health','history','settings','memory'];
 function navigate(){
+ if(location.hash==='#notifications')history.replaceState(null,'','#settings');
  const requested=location.hash.slice(1), page=pages.includes(requested)?requested:'dashboard';
  pages.forEach(name=>{document.getElementById(name+'-page').hidden=name!==page;});
  document.querySelectorAll('.main-nav a').forEach(link=>{
