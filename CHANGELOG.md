@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- Show accepted charging-session capacity samples and their weighted estimate in Battery Health.
+- Add interactive points with session capacity and percentage increase.
+
 ## 0.12.2
 
 - Compact the live measurement cards into a responsive grid.

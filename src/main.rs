@@ -111,7 +111,10 @@ impl ChargeTracker {
             else if self.estimates.len() >= 3 && coverage >= 100 { "Moderate" }
             else if coverage > 0 { "Low" } else { "Collecting" };
         let progress = self.active.map_or(0, |s| s.last.pct - s.first_pct);
-        format!("\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress}",
+        let samples = self.estimates.iter().map(|e|
+            format!("{{\"delta\":{},\"capacity_mah\":{:.0}}}", e.delta, e.mah * 100.0 / e.delta as f64)
+        ).collect::<Vec<_>>().join(",");
+        format!("\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"session_samples\":[{samples}]",
             self.estimates.len())
     }
 }

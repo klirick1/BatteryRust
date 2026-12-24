@@ -21,6 +21,8 @@
  .measurement b { display:block; margin-top:4px; font-size:clamp(17px,5vw,23px); font-weight:600; overflow-wrap:anywhere }
  .measurement .cool { color:#9bd7ff }
  .measurement .mint { color:#78e7ba }
+ #health-chart { width:100%; height:auto; display:block }
+ #health-chart circle:focus { outline:none; stroke:#fff; stroke-width:3 }
  @media (min-width:540px) { .measurements { grid-template-columns:repeat(4,minmax(0,1fr)) } }
  @media (min-width:640px) { #chart { max-height:220px } }
 </style>
@@ -94,6 +96,12 @@
 <p id="session-details" class="mt-1 text-xs text-slate-400"></p>
 <p id="session-health" class="mt-1 text-xs text-slate-400"></p>
 </div>
+<div class="mt-4 rounded-xl bg-slate-800 p-3">
+<h3 class="text-sm font-semibold">Capacity by charging session</h3>
+<p class="mt-1 text-xs text-slate-400">Each point is an accepted session, oldest to newest.</p>
+<svg id="health-chart" viewBox="0 0 340 180" role="img" aria-label="Estimated capacity per charging session"></svg>
+<p id="health-chart-detail" class="text-xs text-slate-400" role="status"></p>
+</div>
 </section>
 </div>
 <div id="settings-page" class="space-y-4" hidden>
@@ -166,7 +174,41 @@ async function healthUpdate(){try{
   +(h.session_progress>0?' · Current session +'+h.session_progress+'%':'');
  document.getElementById('session-health').textContent=Number.isFinite(h.session_capacity_mah)&&h.design_uah>0
   ?'Estimated health: '+(h.session_capacity_mah*100000/h.design_uah).toFixed(1)+'%':'Set design capacity to estimate health.';
+ drawHealth(h.session_samples,h.session_capacity_mah);
 }catch(e){document.getElementById('health-estimate').textContent='Battery health data unavailable'}}
+function drawHealth(samples,average){
+ const chart=document.getElementById('health-chart'), detail=document.getElementById('health-chart-detail');
+ chart.replaceChildren();
+ const valid=Array.isArray(samples)?samples.filter(s=>Number.isFinite(s.capacity_mah)&&s.capacity_mah>0&&Number.isFinite(s.delta)):[];
+ if(!valid.length){detail.textContent='No accepted sessions yet. Charge at least 10 percentage points continuously.';return;}
+ const values=valid.map(s=>s.capacity_mah);
+ if(Number.isFinite(average))values.push(average);
+ const low=Math.max(0,Math.floor((Math.min(...values)-150)/100)*100);
+ const high=Math.ceil((Math.max(...values)+150)/100)*100;
+ const x=i=>58+(valid.length===1?135:i/(valid.length-1)*270);
+ const y=v=>145-(v-low)/(high-low)*128;
+ const add=(tag,attrs,label)=>{
+  const node=document.createElementNS(ns,tag);
+  Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
+  if(label!==undefined)node.textContent=label;
+  chart.appendChild(node);return node;
+ };
+ for(let i=0;i<=3;i++){
+  const value=low+(high-low)*i/3, pos=y(value);
+  add('line',{x1:58,y1:pos,x2:328,y2:pos,stroke:'#46566a','stroke-width':1});
+  add('text',{x:53,y:pos+4,fill:'#aab9cd','font-size':10,'text-anchor':'end'},Math.round(value));
+ }
+ if(Number.isFinite(average))add('line',{x1:58,y1:y(average),x2:328,y2:y(average),stroke:'#78e7ba','stroke-dasharray':'5 4','stroke-width':2});
+ valid.forEach((s,i)=>{
+  const label='Session '+(i+1)+' · '+s.capacity_mah+' mAh · +'+s.delta+'%';
+  const dot=add('circle',{cx:x(i),cy:y(s.capacity_mah),r:4,fill:'#9bd7ff',tabindex:0,'aria-label':label});
+  dot.addEventListener('click',()=>{detail.textContent=label});
+  dot.addEventListener('focus',()=>{detail.textContent=label});
+ });
+ add('text',{x:58,y:164,fill:'#aab9cd','font-size':10},'1');
+ add('text',{x:328,y:164,fill:'#aab9cd','font-size':10,'text-anchor':'end'},String(valid.length));
+ detail.textContent='Blue points: session capacity · Dashed green: weighted estimate · mAh';
+}
 async function ramUpdate(){try{
  const r=await fetch('/ram',{cache:'no-store'});if(!r.ok)throw Error();
  const m=await r.json();
