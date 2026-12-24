@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0
+
+- Add Since unplug and Since charging chart periods.
+- Show total, screen-on and screen-off time estimates.
+- Add history session gap preferences.
+- Add notification icon appearance options and Android channel settings access.
+- Add a home-screen battery widget with periodic refresh.
+
 ## 0.20.4
 
 - Validate battery power readings and keep the power chart scale at or above zero.

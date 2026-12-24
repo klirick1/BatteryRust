@@ -6,6 +6,12 @@ Charging status changes also create a history row. Notification refresh defaults
 to five seconds and can be changed in Settings. The dashboard refreshes every
 five seconds. Screen and charging timelines use recorded minute samples.
 Awake and deep sleep are not currently measured.
+The battery chart can show the last 24 hours or samples since the latest
+observed unplug/charging transition. If the transition is missing, it falls
+back to 24 hours with a notice. Screen-on/off time estimates require at least
+five minutes and two percentage points of observed change per screen state.
+The history session gap setting is stored in the dashboard browser's local
+storage. Status changes always split sessions.
 Settings can export and restore history CSV files. Restore replaces the current
 history and saves a copy as history.before-restore.csv.
 The local dashboard opens from the Magisk module action or at
@@ -35,6 +41,10 @@ recovery above 25%, below 75%, or at 42°C respectively. They do not control
 charging. The module installs the Battery Rust companion at boot. Open it
 from the Magisk action or launcher and grant notification permission.
 Use its test button to verify delivery.
+The companion also offers power or percentage status icons and a compact
+icon option. Android controls notification priority through its channel
+settings. A home-screen widget shows battery level and status; the daemon
+requests a refresh once per minute while running.
 
 ## Battery health
 

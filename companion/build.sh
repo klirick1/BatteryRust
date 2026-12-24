@@ -8,9 +8,9 @@ tools="${ANDROID_BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}"
 platform="${ANDROID_JAR:-$ANDROID_HOME/platforms/android-33/android.jar}"
 out="$root/build"
 mkdir -p "$out/classes" "$out/dex"
-"$JAVA_HOME/bin/javac" -source 8 -target 8 -bootclasspath "$platform" -d "$out/classes" "$root"/src/org/batteryrust/companion/*.java
+"$tools/aapt" package -f -M "$root/AndroidManifest.xml" -S "$root/res" -J "$out" -I "$platform" -F "$out/unsigned.apk"
+"$JAVA_HOME/bin/javac" -source 8 -target 8 -bootclasspath "$platform" -d "$out/classes" "$out/R.java" "$root"/src/org/batteryrust/companion/*.java
 "$tools/d8" --lib "$platform" --min-api 26 --output "$out/dex" "$out"/classes/org/batteryrust/companion/*.class
-"$tools/aapt" package -f -M "$root/AndroidManifest.xml" -I "$platform" -F "$out/unsigned.apk"
 (cd "$out/dex" && zip -q "$out/unsigned.apk" classes.dex)
 key="${BATTERY_RUST_KEYSTORE:-$HOME/.config/battery-rust/companion.jks}"
 if [ ! -f "$key" ]; then

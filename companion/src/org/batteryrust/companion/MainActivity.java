@@ -46,6 +46,35 @@ public class MainActivity extends Activity {
             }
         });
         layout.addView(test);
+        final android.content.SharedPreferences display = getSharedPreferences("display", MODE_PRIVATE);
+        android.widget.Spinner icon = new android.widget.Spinner(this);
+        icon.setAdapter(new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,
+            new String[]{"Power (W)", "Battery (%)"}));
+        icon.setSelection("percent".equals(display.getString("icon", "power")) ? 1 : 0);
+        layout.addView(icon);
+        android.widget.CheckBox compact = new android.widget.CheckBox(this);
+        compact.setText("Compact notification icon");
+        compact.setChecked(display.getBoolean("compact", false));
+        layout.addView(compact);
+        Button save = new Button(this);
+        save.setText("Save notification appearance");
+        save.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                display.edit().putString("icon", icon.getSelectedItemPosition() == 1 ? "percent" : "power")
+                    .putBoolean("compact", compact.isChecked()).apply();
+            }
+        });
+        layout.addView(save);
+        Button channel = new Button(this);
+        channel.setText("Android notification priority");
+        channel.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+                    .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, "battery_power"));
+            }
+        });
+        layout.addView(channel);
         Button dashboard = new Button(this);
         dashboard.setText("Buka dashboard");
         dashboard.setOnClickListener(new View.OnClickListener() {

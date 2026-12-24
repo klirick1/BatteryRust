@@ -28,10 +28,14 @@ public class AlertReceiver extends BroadcastReceiver {
         paint.setColor(Color.WHITE);
         paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         paint.setTextAlign(Paint.Align.CENTER);
-        String label = watts + "W";
+        android.content.SharedPreferences prefs = context.getSharedPreferences("display", Context.MODE_PRIVATE);
+        String mode = prefs.getString("icon", "power");
+        String percent = prefs.getString("percent", "");
+        String label = "percent".equals(mode) && !percent.isEmpty() ? percent + "%" : watts + "W";
         // Use the full icon for the value. Android scales and tints this bitmap.
-        paint.setTextSize(84);
-        if (paint.measureText(label) > 92) paint.setTextSize(84 * 92 / paint.measureText(label));
+        float size = prefs.getBoolean("compact", false) ? 64 : 84;
+        paint.setTextSize(size);
+        if (paint.measureText(label) > 92) paint.setTextSize(size * 92 / paint.measureText(label));
         Rect bounds = new Rect();
         paint.getTextBounds(label, 0, label.length(), bounds);
         canvas.drawText(label, 48, 48 - bounds.exactCenterY(), paint);
@@ -63,6 +67,10 @@ public class AlertReceiver extends BroadcastReceiver {
         context.getSystemService(NotificationManager.class).notify(tag, 1, notification);
     }
     @Override public void onReceive(Context context, Intent intent) {
+        if ("org.batteryrust.companion.WIDGET".equals(intent.getAction())) {
+            BatteryWidget.refresh(context);
+            return;
+        }
         if ("org.batteryrust.companion.CANCEL_POWER".equals(intent.getAction())) {
             context.getSystemService(NotificationManager.class).cancel("battery-rust-power", 2);
             return;
@@ -71,6 +79,10 @@ public class AlertReceiver extends BroadcastReceiver {
             String watts = intent.getStringExtra("watts");
             String detail = intent.getStringExtra("detail");
             if (watts != null && detail != null && watts.length() <= 6 && detail.length() <= 200) {
+                String percent = intent.getStringExtra("percent");
+                if (percent != null && percent.matches("[0-9]{1,3}"))
+                    context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString("percent", percent).apply();
+                BatteryWidget.refresh(context);
                 try { power(context, watts, detail); } catch (SecurityException ignored) { }
             }
             return;

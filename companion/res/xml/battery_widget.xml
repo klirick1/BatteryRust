@@ -1,0 +1,5 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="110dp" android:minHeight="48dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/battery_widget"
+    android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" />

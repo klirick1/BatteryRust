@@ -386,7 +386,7 @@ fn power_values(current: Option<i64>, voltage: Option<i64>) -> Option<(f64, f64,
     Some((amps * volts, amps, volts))
 }
 
-fn publish_power(current: Option<i64>, voltage: Option<i64>, status: &str) {
+fn publish_power(current: Option<i64>, voltage: Option<i64>, status: &str, percent: Option<i64>) {
     if let Some((watts, amps, volts)) = power_values(current, voltage) {
         let mode = match status {
             "Charging" => "Charging",
@@ -399,7 +399,8 @@ fn publish_power(current: Option<i64>, voltage: Option<i64>, status: &str) {
         let _ = Command::new("/system/bin/am")
             .args(["broadcast", "--include-stopped-packages", "-n",
                 "org.batteryrust.companion/.AlertReceiver", "-a",
-                "org.batteryrust.companion.POWER", "--es", "watts", &label, "--es", "detail", &detail])
+                "org.batteryrust.companion.POWER", "--es", "watts", &label, "--es", "detail", &detail,
+                "--es", "percent", &opt(percent)])
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }
@@ -501,10 +502,17 @@ fn run() {
             _ => None,
         };
         if tracker.update(sample) { tracker.persist(); }
+        if tick % 60 == 0 {
+            let _ = Command::new("/system/bin/am")
+                .args(["broadcast", "--include-stopped-packages", "-n",
+                    "org.batteryrust.companion/.AlertReceiver", "-a",
+                    "org.batteryrust.companion.WIDGET"])
+                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        }
         if tick % refresh_seconds() == 0 {
             let mask = notification_mask();
             alerts.update(pct, temp, plugged(&status), mask);
-            if mask & 1 != 0 { publish_power(current, voltage, &status); }
+            if mask & 1 != 0 { publish_power(current, voltage, &status, pct); }
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
         }
