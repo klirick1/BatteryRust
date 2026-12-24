@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0
+
+- Add configurable notification refresh and record charging status changes.
+- Add screen and charging timelines, live power chart, screen-based estimates and CSV history export/restore.
+
 ## 0.19.0
 
 - Add charging speed badges using kernel charge type or estimated battery-side power.

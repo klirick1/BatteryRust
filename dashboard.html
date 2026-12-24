@@ -106,6 +106,7 @@
 <div class="dashboard-card col-span-2 rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <p class="text-sm text-slate-400">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-sky-300">—</b>
 <p id="remaining-source" class="mt-2 text-xs text-slate-400">Recent battery trend</p>
+<p id="remaining-screen" class="mt-1 text-xs text-slate-400"></p>
 <a href="#history" class="card-link" aria-label="Open battery history"></a>
 </div>
 </section>
@@ -117,6 +118,17 @@
 <div class="measurement dashboard-card"><span>Voltage</span><b id="voltage">—</b><a href="#metric-voltage" class="card-link" aria-label="Voltage graph"></a></div>
 <div class="measurement dashboard-card"><span>Battery power</span><b class="cool" id="power">—</b><a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 </div>
+<svg id="live-chart" viewBox="0 0 340 72" role="img" aria-label="Recent live battery measurements" class="mt-3 block w-full"></svg>
+<p class="text-xs text-slate-400">Battery power · recent browser samples</p>
+<svg id="live-current" viewBox="0 0 340 72" role="img" aria-label="Recent electric current" class="mt-3 block w-full"></svg>
+<p class="text-xs text-slate-400">Electric current</p>
+<svg id="live-temp" viewBox="0 0 340 72" role="img" aria-label="Recent battery temperature" class="mt-3 block w-full"></svg>
+<p class="text-xs text-slate-400">Battery temperature · updates every 5 seconds while open.</p>
+</section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<h2 class="text-lg font-semibold">Activity · last 24h</h2>
+<div id="activity-timeline" class="mt-3 space-y-2"></div>
+<p class="mt-2 text-xs text-slate-400">Screen and charging states use minute samples. Awake and deep sleep require reliable system telemetry and are unavailable.</p>
 </section>
 </div>
 <div id="session-page" class="space-y-4" hidden>
@@ -132,6 +144,8 @@
 <div class="measurement"><span>Screen state unknown</span><b id="session-unknown">—</b></div>
 <div class="measurement"><span>Screen on rate</span><b id="rate-on">—</b></div>
 <div class="measurement"><span>Screen off rate</span><b id="rate-off">—</b></div>
+<div class="measurement"><span>Screen on charge</span><b id="charge-on">—</b></div>
+<div class="measurement"><span>Screen off charge</span><b id="charge-off">—</b></div>
 </div>
 <p class="mt-3 text-xs text-slate-400">Rates use percentage changes between minute samples assigned to the preceding screen state. Screen time is approximate and unavailable for older samples.</p>
 </section>
@@ -190,6 +204,30 @@
 </div>
 <div id="settings-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Settings</h2>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<h3 class="text-lg font-semibold">Update intervals</h3>
+<form id="refresh-form" class="mt-3">
+<label for="refresh-seconds">Notification refresh</label>
+<select id="refresh-seconds" class="rounded-lg bg-slate-800 p-2">
+<option value="1">1 second</option><option value="5">5 seconds</option>
+<option value="10">10 seconds</option><option value="15">15 seconds</option>
+<option value="30">30 seconds</option><option value="60">1 minute</option>
+<option value="300">5 minutes</option><option value="600">10 minutes</option>
+<option value="1200">20 minutes</option><option value="1800">30 minutes</option><option value="3600">60 minutes</option>
+</select>
+<button type="submit" class="rounded-lg bg-sky-700 px-3 py-2">Save</button>
+<p class="text-xs text-slate-400">Dashboard updates every 5 seconds. Sensors are sampled every second. History is recorded every minute and when charging status changes.</p>
+<p id="refresh-message" role="status"></p>
+</form>
+</section>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<h3 class="text-lg font-semibold">Data management</h3>
+<button id="export-history" type="button" class="rounded-lg bg-sky-700 px-3 py-2">Export history CSV</button>
+<label class="mt-3 block text-sm">Restore history CSV <input id="restore-history" type="file" accept=".csv,text/csv" class="block text-xs"></label>
+<button id="restore-button" type="button" class="mt-2 rounded-lg bg-slate-700 px-3 py-2">Restore selected file</button>
+<p id="restore-message" role="status" class="text-xs text-slate-400"></p>
+<p class="text-xs text-slate-400">Exports recorded battery history from this device.</p>
+</section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <h3 class="text-lg font-semibold">Battery information</h3>
 <form id="design-form" class="mt-4">
@@ -262,6 +300,36 @@ notificationForm.addEventListener('submit',async e=>{
  }catch(e){notificationMessage.textContent='Unable to save notification settings.'}
 });
 loadNotifications();
+const refreshForm=document.getElementById('refresh-form');
+fetch('/refresh').then(r=>r.json()).then(v=>{document.getElementById('refresh-seconds').value=String(v.seconds);})
+ .catch(()=>{document.getElementById('refresh-message').textContent='Unable to load interval.';});
+refreshForm.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const message=document.getElementById('refresh-message');
+ try{
+  const r=await fetch('/refresh',{method:'POST',body:new URLSearchParams({seconds:document.getElementById('refresh-seconds').value})});
+  if(!r.ok||!(await r.json()).saved)throw Error();
+  message.textContent='Interval saved.';
+ }catch(err){message.textContent='Unable to save interval.';}
+});
+document.getElementById('export-history').addEventListener('click',async()=>{
+ try{
+  const r=await fetch('/history');if(!r.ok)throw Error();
+  const url=URL.createObjectURL(new Blob([await r.text()],{type:'text/csv'}));
+  const link=document.createElement('a');link.href=url;link.download='battery-rust-history.csv';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(err){document.getElementById('refresh-message').textContent='Unable to export history.';}
+});
+document.getElementById('restore-button').addEventListener('click',async()=>{
+ const message=document.getElementById('restore-message'),file=document.getElementById('restore-history').files[0];
+ if(!file||file.size>2000000){message.textContent='Select a CSV file smaller than 2 MB.';return;}
+ if(!confirm('Replace current history? A backup of the current file will be retained.'))return;
+ try{
+  const r=await fetch('/restore-history',{method:'POST',headers:{'Content-Type':'text/plain'},body:await file.text()});
+  if(!r.ok||!(await r.json()).saved)throw Error();
+  message.textContent='History restored. Previous current history was backed up.';await historyLoad();
+ }catch(err){message.textContent='Unable to restore. Check the CSV format.';}
+});
 const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
 const mib=n=>Number.isFinite(n)?(n/1024).toFixed(1)+' MiB':'—';
 let designLoaded=false;
@@ -380,7 +448,27 @@ document.getElementById('current').textContent=fmt(v.current_ua,1000,'mA');
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
+if(Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)){
+ livePower.push(Math.abs(v.current_ua*v.voltage_uv)/1e12);
+ if(livePower.length>60)livePower.shift();
+ const chart=document.getElementById('live-chart');chart.replaceChildren();
+ const max=Math.max(1,...livePower);
+ const line=document.createElementNS(ns,'polyline');
+ Object.entries({points:livePower.map((v,i)=>(4+i/59*332)+','+(68-v/max*62)).join(' '),fill:'none',stroke:'#78e7ba','stroke-width':2}).forEach(([k,v])=>line.setAttribute(k,v));
+ chart.appendChild(line);
+}
+for(const [id,value,color] of [['live-current',v.current_ua,'#c4b5fd'],['live-temp',v.temp_deci_c,'#9bd7ff']]){
+ if(!Number.isFinite(value))continue;
+ const samples=liveMetrics[id];samples.push(Math.abs(value));if(samples.length>60)samples.shift();
+ const chart=document.getElementById(id);chart.replaceChildren();
+ const lo=Math.min(...samples),hi=Math.max(...samples),span=Math.max(1,hi-lo);
+ const line=document.createElementNS(ns,'polyline');
+ Object.entries({points:samples.map((v,i)=>(4+i/59*332)+','+(66-(v-lo)/span*60)).join(' '),fill:'none',stroke:color,'stroke-width':2}).forEach(([k,v])=>line.setAttribute(k,v));
+ chart.appendChild(line);
+}
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
+const livePower=[];
+const liveMetrics={'live-current':[],'live-temp':[]};
 const svg=document.getElementById('chart'), ns='http://www.w3.org/2000/svg';
 let points=[];
 let chartMode='line';
@@ -412,6 +500,30 @@ function dayTotals(rows){
   if(delta<0&&b.status==='Discharging')used-=delta;
  }
  return {charged,used};
+}
+function activityTimeline(rows){
+ const container=document.getElementById('activity-timeline');
+ container.replaceChildren();
+ const end=Date.now()/1000,start=end-86400;
+ for(const [label,color,match] of [
+  ['Screen On','#9bd7ff',p=>p.screen==='On'],
+  ['Screen Off','#94a3b8',p=>p.screen==='Off'],
+  ['Charging','#91e5bc',p=>p.status==='Charging']
+ ]){
+  const row=document.createElement('div'),title=document.createElement('p');
+  title.className='text-xs text-slate-400';title.textContent=label;row.appendChild(title);
+  const bar=document.createElementNS(ns,'svg');
+  bar.setAttribute('viewBox','0 0 360 12');bar.setAttribute('role','img');
+  bar.setAttribute('aria-label',label+' observed activity over 24 hours');
+  const rect=(x,w,fill)=>{const n=document.createElementNS(ns,'rect');Object.entries({x,y:1,width:w,height:10,rx:2,fill}).forEach(([k,v])=>n.setAttribute(k,v));bar.appendChild(n);};
+  rect(0,360,'#263447');
+  rows.forEach((p,i)=>{
+   if(!match(p)||p.time<start||p.time>end)return;
+   const until=Math.min(end,rows[i+1]?.time??p.time+60,p.time+60);
+   if(until>p.time)rect((p.time-start)/240,(until-p.time)/240,color);
+  });
+  row.appendChild(bar);container.appendChild(row);
+ }
 }
 function el(name,attrs,text){
  const node=document.createElementNS(ns,name);
@@ -454,6 +566,7 @@ function draw(){
  el('text',{x:346,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(plotEnd));
  if(forecast)el('text',{x:x(end)-2,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(end));
  const totals=dayTotals(rows);
+ activityTimeline(rows);
  document.getElementById('day-totals').textContent='Charged +'+totals.charged+'% · Used −'+totals.used+'% (observed)';
  document.getElementById('forecast-note').textContent='';
  if(chartMode==='bar'){
@@ -484,6 +597,8 @@ function draw(){
 function remainingEstimate(){
  const target=document.getElementById('remaining');
  const source=document.getElementById('remaining-source');
+ const screen=document.getElementById('remaining-screen');
+ screen.textContent='';
  const recent=points.filter(p=>p.time>=Date.now()/1000-6*3600);
  const last=recent[recent.length-1];
  source.textContent='Recent battery trend';
@@ -502,6 +617,9 @@ function remainingEstimate(){
  if(change<2||elapsed<900){target.textContent='Learning';source.textContent+=' · more samples needed';return;}
  const seconds=(charging?100-last.pct:last.pct)*elapsed/change;
  target.textContent=durationText(seconds);
+ const rates=screenRates(recent.filter(p=>p.time>=start.time&&p.time<=last.time));
+ const estimate=s=>s.seconds>=300&&s.delta>=2?durationText((charging?100-last.pct:last.pct)*s.seconds/s.delta):'Learning';
+ screen.textContent='Screen on · '+estimate(rates.On)+' | Screen off · '+estimate(rates.Off);
 }
 const durationText=s=>{
  if(!Number.isFinite(s)||s<0)return '—';
@@ -532,6 +650,15 @@ function sessionSummary(){
  const rates=screenRates(rows);
  const screenRate=s=>s.seconds>=60?(s.delta*3600/s.seconds).toFixed(1)+'%/h':'Insufficient data';
  put('rate-on',screenRate(rates.On));put('rate-off',screenRate(rates.Off));
+ const charge={On:0,Off:0},coverage={On:0,Off:0};
+ for(let i=1;i<rows.length;i++){
+  const a=rows[i-1],b=rows[i],dt=b.time-a.time;
+  if(dt<=0||dt>180||!Object.hasOwn(charge,a.screen)||!Number.isFinite(a.current)||!Number.isFinite(b.current))continue;
+  charge[a.screen]+=(a.current+b.current)*0.5*dt/3600;coverage[a.screen]+=dt;
+ }
+ for(const state of ['On','Off']){
+  put('charge-'+state.toLowerCase(),coverage[state]>0?Math.round(charge[state])+' mAh · '+durationText(coverage[state]):'Unavailable');
+ }
 }
 const metrics={
  'metric-temp':{title:'Battery temperature',unit:'°C',value:p=>p.temp/10},
@@ -669,7 +796,7 @@ async function historyLoad(){try{
  points=all.filter(p=>p.time>=Date.now()/1000-86400);
  draw();points=all;
 }catch(e){document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-navigate();update();ramUpdate();healthUpdate();historyLoad();setInterval(update,10000);setInterval(ramUpdate,10000);setInterval(healthUpdate,60000);setInterval(historyLoad,60000);
+navigate();update();ramUpdate();healthUpdate();historyLoad();setInterval(update,5000);setInterval(ramUpdate,10000);setInterval(healthUpdate,60000);setInterval(historyLoad,60000);
 </script>
 </body>
 </html>

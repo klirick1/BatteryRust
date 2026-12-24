@@ -4,6 +4,59 @@ const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
 const ENABLE: &str = "/sys/class/power_supply/battery/charging_enabled";
 
+fn refresh_seconds() -> u32 {
+    read(format!("{DATA}/refresh-seconds")).parse::<u32>().ok()
+        .filter(|v| matches!(v, 1 | 5 | 10 | 15 | 30 | 60 | 300 | 600 | 1200 | 1800 | 3600)).unwrap_or(5)
+}
+
+fn save_refresh_request(req: &str) -> bool {
+    let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
+    let header = |name: &str| headers.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then_some(value.trim())
+    });
+    if !headers.starts_with("POST /refresh ") || header("Host") != Some("127.0.0.1:8765")
+        || header("Origin") != Some("http://127.0.0.1:8765")
+        || !header("Content-Type").map_or(false, form_content_type)
+        || header("Content-Length").and_then(|v| v.parse::<usize>().ok()) != Some(body.len()) { return false; }
+    let Some(value) = body.strip_prefix("seconds=").and_then(|v| v.parse::<u32>().ok())
+        .filter(|v| matches!(v, 1 | 5 | 10 | 15 | 30 | 60 | 300 | 600 | 1200 | 1800 | 3600)) else { return false };
+    let tmp = format!("{DATA}/refresh-seconds.tmp");
+    fs::write(&tmp, value.to_string()).is_ok() && fs::rename(tmp, format!("{DATA}/refresh-seconds")).is_ok()
+}
+
+fn valid_history_csv(body: &str) -> bool {
+    !body.is_empty() && body.len() <= 2_000_000 && body.lines().all(|line| {
+        let fields: Vec<_> = line.split(',').collect();
+        (6..=7).contains(&fields.len())
+            && fields[0].parse::<u64>().map_or(false, |v| v > 0)
+            && fields[1].parse::<u8>().map_or(false, |v| v <= 100)
+            && fields[2..5].iter().all(|v| *v == "null" || v.parse::<i64>().is_ok())
+            && matches!(fields[5], "Charging" | "Discharging" | "Full" | "Not charging" | "Unknown")
+            && fields.get(6).map_or(true, |v| matches!(*v, "On" | "Off" | "Unknown"))
+    })
+}
+
+fn restore_history_request(req: &str) -> bool {
+    let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
+    let header = |name: &str| headers.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then_some(value.trim())
+    });
+    if !headers.starts_with("POST /restore-history ") || !header("Content-Type").map_or(false, |v| v.starts_with("text/plain"))
+        || header("Host") != Some("127.0.0.1:8765")
+        || header("Origin") != Some("http://127.0.0.1:8765")
+        || header("Content-Length").and_then(|v| v.parse::<usize>().ok()) != Some(body.len())
+        || !valid_history_csv(body) { return false; }
+    let tmp = format!("{DATA}/history-restore.tmp");
+    if fs::write(&tmp, body).is_err() { return false; }
+    let current = format!("{DATA}/history.csv");
+    if Path::new(&current).exists() && fs::copy(&current, format!("{DATA}/history.before-restore.csv")).is_err() {
+        let _ = fs::remove_file(tmp); return false;
+    }
+    fs::rename(tmp, current).is_ok()
+}
+
 fn read(path: impl AsRef<Path>) -> String {
     fs::read_to_string(path).unwrap_or_default().trim().to_owned()
 }
@@ -403,6 +456,7 @@ fn run() {
     let mut tick = 0u32;
     let mut alerts = Alerts::default();
     let mut power_enabled = true;
+    let mut previous_status = String::new();
     let mut tracker = ChargeTracker::load();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
@@ -423,7 +477,7 @@ fn run() {
             _ => None,
         };
         if tracker.update(sample) { tracker.persist(); }
-        if tick % 15 == 0 {
+        if tick % refresh_seconds() == 0 {
             let mask = notification_mask();
             alerts.update(pct, temp, plugged(&status), mask);
             if mask & 1 != 0 { publish_power(current, voltage, &status); }
@@ -433,7 +487,7 @@ fn run() {
         let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
-        if tick % 60 == 0 {
+        if tick % 60 == 0 || (!previous_status.is_empty() && previous_status != status) {
             if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{DATA}/history.csv")) {
                 let screen = screen_state();
                 let _ = writeln!(f, "{now},{},{},{},{},{status},{screen}", opt(pct), opt(temp), opt(current), opt(voltage));
@@ -442,6 +496,7 @@ fn run() {
                 let _ = fs::rename(format!("{DATA}/history.csv"), format!("{DATA}/history.prev.csv"));
             }
         }
+        previous_status = status.clone();
         if let Some(l) = &listener {
             for _ in 0..4 {
                 let Ok((mut stream, _)) = l.accept() else { break };
@@ -449,7 +504,7 @@ fn run() {
                 let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                 let mut buf = Vec::with_capacity(1024);
                 let mut chunk = [0u8; 512];
-                while buf.len() < 2048 {
+                while buf.len() < 2_002_048 {
                     let Ok(n) = stream.read(&mut chunk) else { break };
                     if n == 0 { break; }
                     buf.extend_from_slice(&chunk[..n]);
@@ -464,7 +519,13 @@ fn run() {
                     }
                 }
                 let req = std::str::from_utf8(&buf).unwrap_or("");
-                let (typ, body) = if req.starts_with("POST /notifications ") {
+                let (typ, body) = if req.starts_with("POST /restore-history ") {
+                    ("application/json", format!("{{\"saved\":{}}}", restore_history_request(req)))
+                } else if req.starts_with("POST /refresh ") {
+                    ("application/json", format!("{{\"saved\":{}}}", save_refresh_request(req)))
+                } else if req.starts_with("GET /refresh ") {
+                    ("application/json", format!("{{\"seconds\":{}}}", refresh_seconds()))
+                } else if req.starts_with("POST /notifications ") {
                     ("application/json", format!("{{\"saved\":{}}}", save_notifications_request(req)))
                 } else if req.starts_with("GET /notifications ") {
                     ("application/json", format!("{{\"mask\":{}}}", notification_mask()))
@@ -505,6 +566,15 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn validates_history_restore_rows() {
+        use super::valid_history_csv;
+        assert!(valid_history_csv("1700000000,50,350,1000000,4000000,Charging,On\n"));
+        assert!(valid_history_csv("1700000000,50,null,null,null,Unknown\n"));
+        assert!(!valid_history_csv("1700000000,101,350,1,2,Charging,On\n"));
+        assert!(!valid_history_csv("1700000000,50,350,1,2,Charging,Invalid\n"));
+        assert!(!valid_history_csv(""));
+    }
     #[test]
     fn charging_speed_prefers_kernel_and_labels_estimates() {
         use super::charging_speed;

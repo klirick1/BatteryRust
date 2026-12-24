@@ -2,6 +2,12 @@
 
 Experimental Magisk module for arm64 Android 13. It samples battery sysfs
 once per second and records a row every minute. History rotates at 2 MB.
+Charging status changes also create a history row. Notification refresh defaults
+to five seconds and can be changed in Settings. The dashboard refreshes every
+five seconds. Screen and charging timelines use recorded minute samples.
+Awake and deep sleep are not currently measured.
+Settings can export and restore history CSV files. Restore replaces the current
+history and saves a copy as history.before-restore.csv.
 The local dashboard opens from the Magisk module action or at
 `http://127.0.0.1:8765/`. It has no network access beyond loopback.
 
