@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- Promote staged modules to the active Magisk directory after installation.
+- Verify copied files and restore the previous module if daemon startup fails.
+- Clear the matching staged update only after successful activation.
+
 ## 0.7.0
 
 - Add system RAM usage, available memory, swap and daemon RSS to the dashboard.
