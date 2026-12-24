@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.4
+
+- Validate battery power readings and keep the power chart scale at or above zero.
+- Break metric chart lines across missing readings and long recording gaps.
+
 ## 0.20.3
 
 - Move kernel charging phase and battery readings to the battery details page.
