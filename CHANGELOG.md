@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Remove unused chart space before the first accepted session.
+- Clarify health estimate status and remove the repeated heading.
+
 ## 0.13.0
 
 - Show accepted charging-session capacity samples and their weighted estimate in Battery Health.

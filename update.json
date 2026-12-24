@@ -1,6 +1,6 @@
 {
-  "version": "0.13.0",
-  "versionCode": 26,
-  "zipUrl": "https://github.com/klirick1/BatteryRust/releases/download/v0.13.0/BatteryRust-X00TD-v0.13.0.zip",
+  "version": "0.13.1",
+  "versionCode": 27,
+  "zipUrl": "https://github.com/klirick1/BatteryRust/releases/download/v0.13.1/BatteryRust-X00TD-v0.13.1.zip",
   "changelog": "https://raw.githubusercontent.com/klirick1/BatteryRust/main/CHANGELOG.md"
 }
