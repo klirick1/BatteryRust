@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- Add current session details, including approximate screen time and discharge rate.
+- Add interactive current, temperature, voltage and power charts with range and statistics.
+- Show design capacity on the health page.
+
 ## 0.16.3
 
 - Move notification preferences into Settings and redirect old notification links.

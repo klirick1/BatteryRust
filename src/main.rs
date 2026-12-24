@@ -10,6 +10,26 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
+fn screen_state() -> &'static str {
+    // Android reports the interactive display state through PowerManager.
+    let output = Command::new("/system/bin/dumpsys").args(["power"])
+        .stdin(Stdio::null()).stderr(Stdio::null()).output();
+    let Ok(output) = output else { return "Unknown" };
+    let text = String::from_utf8_lossy(&output.stdout);
+    parse_screen_state(&text)
+}
+
+fn parse_screen_state(text: &str) -> &'static str {
+    for line in text.lines().map(str::trim) {
+        match line {
+            "mWakefulness=Awake" => return "On",
+            "mWakefulness=Asleep" | "mWakefulness=Dozing" | "mWakefulness=Dreaming" => return "Off",
+            _ => (),
+        }
+    }
+    "Unknown"
+}
+
 fn valid_design(value: &str) -> Option<u32> {
     value.trim().parse::<u32>().ok().filter(|v| (100..=30000).contains(v))
 }
@@ -398,7 +418,8 @@ fn run() {
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
         if tick % 60 == 0 {
             if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{DATA}/history.csv")) {
-                let _ = writeln!(f, "{now},{},{},{},{},{status}", opt(pct), opt(temp), opt(current), opt(voltage));
+                let screen = screen_state();
+                let _ = writeln!(f, "{now},{},{},{},{},{status},{screen}", opt(pct), opt(temp), opt(current), opt(voltage));
             }
             if fs::metadata(format!("{DATA}/history.csv")).map_or(false, |m| m.len() > 2_000_000) {
                 let _ = fs::rename(format!("{DATA}/history.csv"), format!("{DATA}/history.prev.csv"));
@@ -467,6 +488,13 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recognizes_screen_states() {
+        assert_eq!(super::parse_screen_state("  mWakefulness=Awake\n"), "On");
+        assert_eq!(super::parse_screen_state("  mWakefulness=Asleep\n"), "Off");
+        assert_eq!(super::parse_screen_state("  mWakefulness=Dozing\n"), "Off");
+        assert_eq!(super::parse_screen_state("permission denied"), "Unknown");
+    }
     use super::{mem_kib, opt, power_values, valid_design, save_design_request, save_notifications_request, form_content_type, ChargeTracker, Sample, Instant, Duration, Estimate, consistent_estimates};
     #[test]
     fn rejects_invalid_notification_settings() {
