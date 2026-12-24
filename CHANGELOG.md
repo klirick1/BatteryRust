@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+
+- Show learning progress and consistency-based confidence for battery health.
+- Require 20 percentage points and five minutes for new capacity samples.
+- Exclude inconsistent estimates from the weighted average and timestamp new samples.
+- Preserve older samples without timestamps.
+
 ## 0.14.2
 
 - Align History disclosure arrows with session titles on mobile.

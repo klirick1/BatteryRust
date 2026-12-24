@@ -37,14 +37,19 @@ struct Session {
 struct Estimate {
     delta: i64,
     mah: f64,
+    timestamp: Option<u64>,
+    seconds: Option<u64>,
 }
 
 impl Session {
     fn finish(self) -> Option<Estimate> {
         let delta = self.last.pct - self.first_pct;
-        if delta < 10 || self.seconds < 120.0 { return None; }
+        if delta < 20 || self.seconds < 300.0 { return None; }
         let capacity = self.mah * 100.0 / delta as f64;
-        (100.0..=30000.0).contains(&capacity).then_some(Estimate { delta, mah: self.mah })
+        (100.0..=30000.0).contains(&capacity).then_some(Estimate {
+            delta, mah: self.mah, timestamp: Some(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()),
+            seconds: Some(self.seconds as u64),
+        })
     }
 }
 
@@ -54,16 +59,35 @@ struct ChargeTracker {
     estimates: Vec<Estimate>,
 }
 
+fn median(values: &[f64]) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    if sorted.is_empty() { return 0.0; }
+    let n = sorted.len();
+    (sorted[(n - 1) / 2] + sorted[n / 2]) / 2.0
+}
+
+fn consistent_estimates(estimates: &[Estimate]) -> Vec<Estimate> {
+    if estimates.len() < 3 { return estimates.to_vec(); }
+    let values: Vec<_> = estimates.iter().map(|e| e.mah * 100.0 / e.delta as f64).collect();
+    let center = median(&values);
+    let deviations: Vec<_> = values.iter().map(|v| (v - center).abs()).collect();
+    let limit = (3.0 * median(&deviations)).max(center * 0.10);
+    estimates.iter().zip(deviations).filter_map(|(e, d)| (d <= limit).then_some(*e)).collect()
+}
+
 impl ChargeTracker {
     fn load() -> Self {
         let estimates = read(format!("{DATA}/charge-sessions.csv")).lines().filter_map(|line| {
-            let (d, m) = line.split_once(',')?;
-            let delta: i64 = d.parse().ok()?;
-            let mah: f64 = m.parse().ok()?;
+            let mut fields = line.split(',');
+            let delta: i64 = fields.next()?.parse().ok()?;
+            let mah: f64 = fields.next()?.parse().ok()?;
+            let timestamp = fields.next().and_then(|s| s.parse().ok()).filter(|v| *v > 0);
+            let seconds = fields.next().and_then(|s| s.parse().ok());
             if !(10..=100).contains(&delta) || !(100.0..=30000.0).contains(&(mah * 100.0 / delta as f64)) {
                 return None;
             }
-            Some(Estimate { delta, mah })
+            Some(Estimate { delta, mah, timestamp, seconds })
         }).collect::<Vec<_>>();
         Self { active: None, estimates: estimates.into_iter().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect() }
     }
@@ -96,7 +120,8 @@ impl ChargeTracker {
     }
 
     fn persist(&self) {
-        let data: String = self.estimates.iter().map(|e| format!("{},{:.6}\n", e.delta, e.mah)).collect();
+        let data: String = self.estimates.iter().map(|e| format!("{},{:.6},{},{}\n", e.delta, e.mah,
+            e.timestamp.unwrap_or(0), e.seconds.unwrap_or(0))).collect();
         let tmp = format!("{DATA}/charge-sessions.tmp");
         if fs::write(&tmp, data).is_ok() {
             let _ = fs::rename(tmp, format!("{DATA}/charge-sessions.csv"));
@@ -104,20 +129,29 @@ impl ChargeTracker {
     }
 
     fn json(&self) -> String {
-        let coverage: i64 = self.estimates.iter().map(|e| e.delta).sum();
-        let total: f64 = self.estimates.iter().map(|e| e.mah).sum();
+        let accepted = consistent_estimates(&self.estimates);
+        let coverage: i64 = accepted.iter().map(|e| e.delta).sum();
+        let total: f64 = accepted.iter().map(|e| e.mah).sum();
         let capacity = if coverage > 0 { format!("{:.0}", total * 100.0 / coverage as f64) } else { "null".into() };
-        let confidence = if self.estimates.len() >= 5 && coverage >= 200 { "Higher" }
-            else if self.estimates.len() >= 3 && coverage >= 100 { "Moderate" }
+        let mean = if coverage > 0 { total * 100.0 / coverage as f64 } else { 0.0 };
+        let spread = if mean > 0.0 {
+            accepted.iter().map(|e| (e.mah * 100.0 / e.delta as f64 - mean).abs() / mean)
+                .fold(0.0_f64, f64::max)
+        } else { 1.0 };
+        let confidence = if accepted.len() >= 5 && coverage >= 200 && spread <= 0.10 { "Higher" }
+            else if accepted.len() >= 3 && coverage >= 100 && spread <= 0.15 { "Moderate" }
             else if coverage > 0 { "Low" } else { "Collecting" };
         let progress = self.active.map_or(0, |s| s.last.pct - s.first_pct);
+        let learning = ((accepted.len() * 100 / 5).min(100)).min((coverage as usize * 100 / 200).min(100));
         let samples = self.estimates.iter().map(|e|
-            format!("{{\"delta\":{},\"capacity_mah\":{:.0}}}", e.delta, e.mah * 100.0 / e.delta as f64)
+            format!("{{\"delta\":{},\"capacity_mah\":{:.0},\"time\":{},\"seconds\":{}}}",
+                e.delta, e.mah * 100.0 / e.delta as f64, opt_u64(e.timestamp), opt_u64(e.seconds))
         ).collect::<Vec<_>>().join(",");
-        format!("\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"session_samples\":[{samples}]",
-            self.estimates.len())
+        format!("\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"learning_percent\":{learning},\"excluded_samples\":{},\"session_samples\":[{samples}]",
+            accepted.len(), self.estimates.len() - accepted.len())
     }
 }
+fn opt_u64(n: Option<u64>) -> String { n.map_or_else(|| "null".into(), |v| v.to_string()) }
 
 fn form_content_type(value: &str) -> bool {
     value.split(';').next().map_or(false, |media| media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded"))
@@ -388,21 +422,28 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{mem_kib, opt, power_values, valid_design, save_design_request, form_content_type, ChargeTracker, Sample, Instant, Duration};
+    use super::{mem_kib, opt, power_values, valid_design, save_design_request, form_content_type, ChargeTracker, Sample, Instant, Duration, Estimate, consistent_estimates};
+    #[test]
+    fn rejects_outliers_after_three_samples() {
+        let estimates = [4000.0, 4020.0, 3980.0, 9000.0].map(|capacity| Estimate {
+            delta: 40, mah: capacity * 0.4, timestamp: None, seconds: None
+        });
+        assert_eq!(consistent_estimates(&estimates).len(), 3);
+    }
     #[test]
     fn integrates_partial_charging_and_rejects_gaps() {
         let mut tracker = ChargeTracker::default();
         let start = Instant::now();
-        for second in 0..=180 {
-            let sample = Sample { at: start + Duration::from_secs(second), pct: 20 + (second / 12) as i64, ua: -3_600_000 };
+        for second in 0..=360 {
+            let sample = Sample { at: start + Duration::from_secs(second), pct: 20 + (second / 18) as i64, ua: -3_600_000 };
             assert!(!tracker.update(Some(sample)));
         }
         assert!(tracker.update(None));
         assert_eq!(tracker.estimates.len(), 1);
         let estimate = tracker.estimates[0];
-        assert_eq!(estimate.delta, 15);
-        assert!((estimate.mah - 180.0).abs() < 0.01);
-        assert!(tracker.json().contains("\"session_capacity_mah\":1200"));
+        assert_eq!(estimate.delta, 20);
+        assert!((estimate.mah - 360.0).abs() < 0.01);
+        assert!(tracker.json().contains("\"session_capacity_mah\":1800"));
         tracker.update(Some(Sample { at: start, pct: 20, ua: 1000000 }));
         assert!(!tracker.update(Some(Sample { at: start + Duration::from_secs(60), pct: 40, ua: 1000000 })));
         assert!(!tracker.update(None));
