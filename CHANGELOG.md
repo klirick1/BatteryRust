@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Add system RAM usage, available memory, swap and daemon RSS to the dashboard.
+- Read memory counters from procfs through the local RAM endpoint.
+
 ## 0.6.1
 
 - Skip reinstalling an identical companion APK at boot.

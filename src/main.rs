@@ -10,6 +10,28 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
+fn mem_kib(text: &str, key: &str) -> Option<u64> {
+    text.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        if name != key { return None; }
+        value.split_whitespace().next()?.parse().ok()
+    })
+}
+
+fn ram_json() -> String {
+    let info = read("/proc/meminfo");
+    let total = mem_kib(&info, "MemTotal");
+    let available = mem_kib(&info, "MemAvailable");
+    let used = total.zip(available).map(|(t, a)| t.saturating_sub(a));
+    let swap_total = mem_kib(&info, "SwapTotal");
+    let swap_free = mem_kib(&info, "SwapFree");
+    let swap_used = swap_total.zip(swap_free).map(|(t, f)| t.saturating_sub(f));
+    let rss = mem_kib(&read("/proc/self/status"), "VmRSS");
+    let n = |v: Option<u64>| v.map_or_else(|| "null".into(), |x| x.to_string());
+    format!("{{\"total_kib\":{},\"available_kib\":{},\"used_kib\":{},\"swap_total_kib\":{},\"swap_used_kib\":{},\"daemon_rss_kib\":{}}}",
+        n(total), n(available), n(used), n(swap_total), n(swap_used), n(rss))
+}
+
 #[derive(Default)]
 struct Alerts {
     initialized: bool,
@@ -191,6 +213,8 @@ fn run() {
                 let req = std::str::from_utf8(&buf[..n]).unwrap_or("");
                 let (typ, body) = if req.starts_with("GET /api ") {
                     ("application/json", json.clone())
+                } else if req.starts_with("GET /ram ") {
+                    ("application/json", ram_json())
                 } else if req.starts_with("GET /history ") {
                     ("text/plain", read(format!("{DATA}/history.csv")))
                 } else if req.starts_with("GET / ") {
@@ -216,7 +240,13 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{opt, power_values};
+    use super::{mem_kib, opt, power_values};
+    #[test]
+    fn parses_memory_fields() {
+        let info = "MemTotal: 3000000 kB\nMemAvailable: 12345 kB\n";
+        assert_eq!(mem_kib(info, "MemAvailable"), Some(12345));
+        assert_eq!(mem_kib(info, "MemFree"), None);
+    }
     #[test]
     fn battery_power_uses_micro_units() {
         let (w, a, v) = power_values(Some(-1_000_000), Some(4_000_000)).unwrap();
