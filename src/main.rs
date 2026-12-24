@@ -63,20 +63,41 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
-fn charging_speed(status: &str, charge_type: &str, current: Option<i64>, voltage: Option<i64>) -> (&'static str, &'static str) {
-    if status != "Charging" { return ("Not charging", "Status"); }
-    match charge_type.trim().to_ascii_lowercase().as_str() {
-        "fast" => return ("Fast", "Kernel"),
-        "trickle" => return ("Slow", "Kernel"),
-        "standard" | "normal" => return ("Normal", "Kernel"),
-        _ => (),
-    }
-    if let Some((watts, _, _)) = power_values(current, voltage) {
-        if watts > 0.0 && watts <= 100.0 {
-            return (if watts >= 7.5 { "Fast" } else if watts >= 3.0 { "Normal" } else { "Slow" }, "Estimated");
+#[derive(Default)]
+struct ChargingSpeed {
+    samples: std::collections::VecDeque<f64>,
+}
+
+impl ChargingSpeed {
+    fn update(&mut self, status: &str, current: Option<i64>, voltage: Option<i64>) -> (&'static str, Option<f64>) {
+        if status != "Charging" {
+            self.samples.clear();
+            return ("Not charging", None);
         }
+        let Some((watts, _, _)) = power_values(current, voltage) else {
+            self.samples.clear();
+            return ("Unknown", None);
+        };
+        if watts <= 0.0 || watts > 100.0 {
+            self.samples.clear();
+            return ("Unknown", None);
+        }
+        self.samples.push_back(watts);
+        if self.samples.len() > 10 { self.samples.pop_front(); }
+        let average = self.samples.iter().sum::<f64>() / self.samples.len() as f64;
+        (if average >= 7.5 { "Fast" } else if average >= 3.0 { "Normal" } else { "Slow" }, Some(average))
     }
-    ("Unknown", "Unavailable")
+}
+
+fn charging_phase(raw: &str) -> &'static str {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "fast" => "Fast",
+        "trickle" => "Trickle",
+        "taper" => "Taper",
+        "standard" | "normal" => "Normal",
+        "none" => "None",
+        _ => "Unknown",
+    }
 }
 
 fn screen_state() -> &'static str {
@@ -458,6 +479,7 @@ fn run() {
     let mut power_enabled = true;
     let mut previous_status = String::new();
     let mut tracker = ChargeTracker::load();
+    let mut charging_speed = ChargingSpeed::default();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
             restore_legacy_pause();
@@ -469,7 +491,9 @@ fn run() {
         let current = number("current_now");
         let voltage = number("voltage_now");
         let status = sensor("status");
-        let (speed, speed_source) = charging_speed(&status, &sensor("charge_type"), current, voltage);
+        let (speed, speed_watts) = charging_speed.update(&status, current, voltage);
+        let phase = charging_phase(&sensor("charge_type"));
+        let speed_watts = speed_watts.map_or_else(|| "null".to_owned(), |w| format!("{w:.2}"));
         let sample = match (pct, current) {
             (Some(pct), Some(ua)) if status == "Charging" && (0..=100).contains(&pct)
                 && ua != 0 && (-10_000_000..=10_000_000).contains(&ua) =>
@@ -484,7 +508,7 @@ fn run() {
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
         }
-        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"status\":\"{}\"}}",
+        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"Estimated\",\"charging_speed_watts\":{speed_watts},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
         if tick % 60 == 0 || (!previous_status.is_empty() && previous_status != status) {
@@ -576,13 +600,15 @@ mod tests {
         assert!(!valid_history_csv(""));
     }
     #[test]
-    fn charging_speed_prefers_kernel_and_labels_estimates() {
-        use super::charging_speed;
-        assert_eq!(charging_speed("Charging", "Fast", Some(500_000), Some(4_000_000)), ("Fast", "Kernel"));
-        assert_eq!(charging_speed("Charging", "Trickle", None, None), ("Slow", "Kernel"));
-        assert_eq!(charging_speed("Charging", "Taper", Some(1_250_000), Some(4_000_000)), ("Normal", "Estimated"));
-        assert_eq!(charging_speed("Charging", "", None, None), ("Unknown", "Unavailable"));
-        assert_eq!(charging_speed("Discharging", "Fast", None, None), ("Not charging", "Status"));
+    fn charging_speed_uses_smoothed_battery_power() {
+        use super::{charging_phase, ChargingSpeed};
+        let mut speed = ChargingSpeed::default();
+        assert_eq!(charging_phase("Fast"), "Fast");
+        assert_eq!(speed.update("Charging", Some(500_000), Some(4_000_000)), ("Slow", Some(2.0)));
+        assert_eq!(speed.update("Charging", Some(2_000_000), Some(4_000_000)), ("Normal", Some(5.0)));
+        assert_eq!(speed.update("Discharging", None, None), ("Not charging", None));
+        assert_eq!(speed.update("Charging", Some(2_000_000), Some(4_000_000)), ("Fast", Some(8.0)));
+        assert_eq!(speed.update("Charging", None, None), ("Unknown", None));
     }
     #[test]
     fn recognizes_screen_states() {
