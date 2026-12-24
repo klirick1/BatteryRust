@@ -1,0 +1,4 @@
+# Copy to /data/adb/battery-rust/config to enable optional charge control.
+control=0
+high=80
+low=75

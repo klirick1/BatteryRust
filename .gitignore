@@ -1,0 +1,4 @@
+/.build/
+/target/
+/module/battery-rust
+/*.zip

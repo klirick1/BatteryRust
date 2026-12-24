@@ -1,0 +1,23 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Battery Rust</title>
+<style>
+body{font:16px system-ui;background:#15191f;color:#e7edf5;max-width:680px;margin:24px auto;padding:12px}
+section{background:#242b35;border-radius:16px;padding:18px;margin:12px 0}strong{font-size:2.5em;color:#91e5bc}pre{overflow:auto;font-size:12px}button{padding:10px;border:0;border-radius:8px}
+</style>
+<h1>Battery Rust</h1>
+<section><strong id="pct">—</strong><p id="status">Connecting…</p></section>
+<section id="metrics"></section>
+<section><h2>Charging history</h2><button onclick="historyLoad()">Refresh</button><pre id="hist"></pre></section>
+<p>Charging control is configured locally in /data/adb/battery-rust/config.</p>
+<script>
+const fmt=(n,d,unit)=>n===null?'—':(n/d).toFixed(2)+' '+unit;
+async function update(){try{
+const r=await fetch('/api'),v=await r.json();
+document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
+document.getElementById('status').textContent=v.status+(v.paused?' · charge limit active':'');
+document.getElementById('metrics').textContent='Temperature '+fmt(v.temp_deci_c,10,'°C')+' · Current '+fmt(v.current_ua,1000,'mA')+' · Voltage '+fmt(v.voltage_uv,1000000,'V');
+}catch(e){document.getElementById('status').textContent='Disconnected'}}
+async function historyLoad(){try{document.getElementById('hist').textContent=(await (await fetch('/history')).text()).trim().split('\n').slice(-100).reverse().join('\n')}catch(e){}}
+update();historyLoad();setInterval(update,10000);
+</script>

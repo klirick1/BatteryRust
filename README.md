@@ -1,0 +1,27 @@
+# Battery Rust
+
+Experimental Magisk module for arm64 Android 13. It samples battery sysfs
+once per second and records a row every minute. History rotates at 2 MB.
+The local dashboard opens from the Magisk module action or at
+`http://127.0.0.1:8765/`. It has no network access beyond loopback.
+
+## Build
+
+The build script looks for Rust and Android NDK in the sibling `toolchains/`
+directory. Override `RUSTUP_HOME`, `CARGO_HOME`, or `ANDROID_NDK_HOME` if needed.
+Run `bash build.sh`. The resulting ZIP can be
+installed in Magisk. Installation requires a reboot.
+
+## Control and recovery
+
+Charge control defaults to off. To opt in, create
+`/data/adb/battery-rust/config` as root with `control=1`, `high=80`,
+and `low=75` on separate lines. The daemon uses the X00TD
+`battery/charging_enabled` interface and resumes at the lower threshold
+or when the sensor is invalid or hot. Driver behavior has not been tested
+on-device. Do not run competing charge controllers.
+
+Set `control=0` to restore charging. Disable or uninstall the module in
+Magisk to stop it. If needed, as root write `1` to
+`/sys/class/power_supply/battery/charging_enabled` and reboot.
+History remains under `/data/adb/battery-rust` after uninstall.
