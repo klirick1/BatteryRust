@@ -18,6 +18,10 @@ fn design_capacity() -> Option<u32> {
     valid_design(&read(format!("{DATA}/design_mAh")))
 }
 
+fn form_content_type(value: &str) -> bool {
+    value.split(';').next().map_or(false, |media| media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded"))
+}
+
 // Only same-origin JSON-like form posts from the local dashboard may change settings.
 fn save_design_request(req: &str) -> bool {
     let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
@@ -28,7 +32,7 @@ fn save_design_request(req: &str) -> bool {
     if !headers.starts_with("POST /design ") ||
         header("Host") != Some("127.0.0.1:8765") ||
         header("Origin") != Some("http://127.0.0.1:8765") ||
-        header("Content-Type") != Some("application/x-www-form-urlencoded") ||
+        !header("Content-Type").map_or(false, form_content_type) ||
         header("Content-Length").and_then(|s| s.parse::<usize>().ok()) != Some(body.len()) {
         return false;
     }
@@ -272,7 +276,12 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{mem_kib, opt, power_values, valid_design, save_design_request};
+    use super::{mem_kib, opt, power_values, valid_design, save_design_request, form_content_type};
+    #[test]
+    fn accepts_browser_form_charset() {
+        assert!(form_content_type("application/x-www-form-urlencoded;charset=UTF-8"));
+        assert!(!form_content_type("text/plain"));
+    }
     #[test]
     fn validates_design_capacity_and_rejects_cross_origin() {
         assert_eq!(valid_design("5000"), Some(5000));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2
+
+- Accept browser form submissions with a charset parameter when saving design capacity.
+
 ## 0.10.1
 
 - Allow setting design capacity in mAh from the local dashboard.
