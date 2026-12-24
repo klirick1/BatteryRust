@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+
+- Group battery bars into 15-minute intervals.
+- Estimate time to full from recent charging trends and clarify health learning and durations.
+
 ## 0.18.0
 
 - Add 24-hour charge and usage totals and selectable chart styles.
