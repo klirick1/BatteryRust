@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.2
+
+- Enlarge the watt value in the notification small icon and place W below it.
+
 ## 0.15.1
 
 - Style the learning progress bar for mobile browsers.
