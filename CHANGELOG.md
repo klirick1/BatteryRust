@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- Compact the live measurement cards into a responsive grid.
+- Hide unused chart message space.
+
 ## 0.12.1
 
 - Highlight the active navigation page and compact the dashboard chart for phones.
