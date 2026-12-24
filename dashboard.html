@@ -11,6 +11,8 @@
    padding:5px; background:#151f30; border:1px solid #334155; border-radius:16px }
  .main-nav a { display:flex; align-items:center; justify-content:center; min-height:42px;
    border-radius:12px; color:#aab9cd; font-size:clamp(10px,2.9vw,14px); font-weight:600; text-decoration:none }
+ .main-nav a { min-width:0; overflow-wrap:anywhere; text-align:center }
+ .nav-notify-full { font-size:clamp(9px,2.3vw,14px) }
  .card-link { color:#9bd7ff; display:inline-block; margin-top:6px; font-size:12px }
  .dashboard-card { position:relative }
  .dashboard-card .card-link::after { content:""; position:absolute; inset:0; border-radius:16px }
@@ -60,7 +62,7 @@
 <a href="#health">Health</a>
 <a href="#history">History</a>
 <a href="#settings">Settings</a>
-<a href="#notifications">Notify</a>
+<a href="#notifications" aria-label="Notifications" title="Notifications"><span class="nav-notify-full">Notifications</span></a>
 </nav>
 <div id="dashboard-page" class="space-y-4">
 <section class="grid grid-cols-2 gap-3" aria-label="Battery and RAM">
@@ -74,7 +76,7 @@
 <p class="text-sm text-slate-400">RAM Usage</p>
 <b class="mt-1 block text-3xl text-sky-300 sm:text-4xl" id="ram-rss">—</b>
 <p class="mt-1 text-xs text-slate-400">Battery Rust</p>
-<a href="#history" class="card-link">History →</a>
+<a href="#memory" class="card-link">Memory details →</a>
 </div></section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -135,6 +137,18 @@
 </div>
 </section>
 </div>
+<div id="memory-page" class="space-y-4" hidden>
+<h2 class="text-2xl font-semibold">Battery Rust Memory</h2>
+<section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+<div class="measurements">
+<div class="measurement"><span>Resident memory (RSS)</span><b class="cool" id="memory-rss">—</b></div>
+<div class="measurement"><span>Proportional memory (PSS)</span><b class="mint" id="memory-pss">—</b></div>
+<div class="measurement"><span>Peak resident memory</span><b id="memory-peak">—</b></div>
+</div>
+<p class="mt-3 text-xs text-slate-400">Memory reported by the Battery Rust daemon. RSS includes shared pages. PSS counts a proportional share of them. Peak is measured since the process started.</p>
+<p class="mt-2 text-xs text-slate-400" id="memory-message" role="status"></p>
+</section>
+</div>
 <div id="settings-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Settings</h2>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
@@ -178,7 +192,7 @@
 </div>
 </main>
 <script>
-const pages=['dashboard','health','history','settings','notifications'];
+const pages=['dashboard','health','history','settings','notifications','memory'];
 function navigate(){
  const requested=location.hash.slice(1), page=pages.includes(requested)?requested:'dashboard';
  pages.forEach(name=>{document.getElementById(name+'-page').hidden=name!==page;});
@@ -298,7 +312,12 @@ async function ramUpdate(){try{
  const r=await fetch('/ram',{cache:'no-store'});if(!r.ok)throw Error();
  const m=await r.json();
  document.getElementById('ram-rss').textContent=mib(m.daemon_rss_kib);
-}catch(e){document.getElementById('ram-rss').textContent='—'}}
+ document.getElementById('memory-rss').textContent=mib(m.daemon_rss_kib);
+ document.getElementById('memory-pss').textContent=mib(m.daemon_pss_kib);
+ document.getElementById('memory-peak').textContent=mib(m.daemon_peak_kib);
+ document.getElementById('memory-message').textContent=Number.isFinite(m.daemon_pss_kib)?'Updates every 10 seconds.':'PSS unavailable on this kernel.';
+}catch(e){['ram-rss','memory-rss','memory-pss','memory-peak'].forEach(id=>document.getElementById(id).textContent='—');
+ document.getElementById('memory-message').textContent='Memory data unavailable.'}}
 async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';

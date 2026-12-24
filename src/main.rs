@@ -238,9 +238,12 @@ fn mem_kib(text: &str, key: &str) -> Option<u64> {
 }
 
 fn ram_json() -> String {
-    let rss = mem_kib(&read("/proc/self/status"), "VmRSS");
+    let status = read("/proc/self/status");
+    let rss = mem_kib(&status, "VmRSS");
+    let peak = mem_kib(&status, "VmHWM");
+    let pss = mem_kib(&read("/proc/self/smaps_rollup"), "Pss");
     let n = |v: Option<u64>| v.map_or_else(|| "null".into(), |x| x.to_string());
-    format!("{{\"daemon_rss_kib\":{}}}", n(rss))
+    format!("{{\"daemon_rss_kib\":{},\"daemon_pss_kib\":{},\"daemon_peak_kib\":{}}}", n(rss), n(pss), n(peak))
 }
 
 #[derive(Default)]

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Open daemon memory details from the RAM card and show RSS, PSS and peak RSS.
+- Use the full Notifications label in navigation.
+
 ## 0.16.0
 
 - Add local notification preferences for live power and battery alerts.
