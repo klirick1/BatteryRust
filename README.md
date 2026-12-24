@@ -35,16 +35,13 @@ If live application fails, reboot to activate the staged module.
 
 ## Notifications
 
-Android notifications report 20% or lower, 80% or higher, battery temperature
-at 45°C or higher, and charger connection changes. Alerts reset after
-recovery above 25%, below 75%, or at 42°C respectively. They do not control
-charging. The module installs the Battery Rust companion at boot. Open it
+The live power indicator displays battery power in the status bar.
+Automatic battery, temperature and charger alerts are disabled.
+The module installs the Battery Rust companion at boot. Open it
 from the Magisk action or launcher and grant notification permission.
-Use its test button to verify delivery.
 The companion also offers power or percentage status icons and a compact
 icon option. Android controls notification priority through its channel
-settings. A home-screen widget shows battery level and status; the daemon
-requests a refresh once per minute while running.
+settings.
 
 ## Battery health
 

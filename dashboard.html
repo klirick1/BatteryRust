@@ -22,6 +22,21 @@
  .main-nav a[aria-current="page"] { background:#25435b; color:#a9d8ff }
  .main-nav a:focus-visible { outline:2px solid #7dd3fc; outline-offset:2px }
  #chart { width:100%; height:auto; aspect-ratio:360/140; display:block }
+ #chart, #metric-chart { touch-action:pan-y; cursor:crosshair }
+ .chart-readout { min-height:44px; margin-top:8px; padding:8px 12px; border-radius:12px;
+   background:#1b2838; color:#dbeafe; font-size:13px; line-height:1.4 }
+ .chart-readout:empty { display:none }
+ .chart-readout strong { display:block; font-size:15px; color:#f1f5f9 }
+ .chart-readout .charging { color:#78e7ba }
+ .chart-readout .discharging { color:#9bd7ff }
+ body { background:#151719; color:#e7e9ec }
+ main { --panel:#222629; --panel-high:#292e32 }
+ main section, .dashboard-card { border-color:#353b40 !important; background:var(--panel) !important; border-radius:20px !important }
+ .measurement { background:var(--panel-high); border-color:#3a4045; border-radius:16px }
+ .main-nav { background:var(--panel); border-color:#353b40 }
+ .main-nav a[aria-current="page"] { background:#194b65; color:#b8e1ff }
+ [data-period][aria-pressed="true"], [data-mode][aria-pressed="true"] { background:#07527a }
+ .chart-readout { background:#292e32; border-left:3px solid #78e7ba }
  #selection:empty, #empty:empty { display:none }
  .measurements { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
  .measurement { min-width:0; border:1px solid #334155; border-radius:16px; background:#172337; padding:12px }
@@ -31,6 +46,8 @@
  .measurement .mint { color:#78e7ba }
  .measurement .live-plot { display:block; width:100%; height:auto; margin-top:8px }
  .measurement .live-range { margin-top:4px; font-size:11px; color:#aab9cd }
+ .measurement.dashboard-card .card-link { inset:0 0 auto; height:52px }
+ .live-plot { touch-action:pan-y; cursor:crosshair }
  #health-chart { width:100%; height:auto; display:block }
  #health-chart circle:focus { outline:none; stroke:#fff; stroke-width:3 }
  #learning-progress { appearance:none; -webkit-appearance:none; display:block; height:8px;
@@ -97,7 +114,7 @@
 <p id="day-totals" class="text-sm text-slate-300" role="status">Calculating 24h totals</p>
 <p id="forecast-note" class="text-xs text-slate-400"></p>
 <div class="my-2 flex flex-wrap gap-4 text-xs text-slate-400"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
-<div class="min-h-5 text-xs text-slate-400" id="selection"></div><div class="min-h-5 text-xs text-slate-400" id="empty"></div>
+<div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-slate-400" id="empty"></div>
 </section>
 <section class="grid grid-cols-2 gap-3">
 <div class="dashboard-card rounded-2xl border border-slate-700 bg-slate-900 p-4">
@@ -188,6 +205,7 @@
 <button data-range="60">1m</button><button data-range="600">10m</button><button data-range="3600">1h</button><button data-range="21600">6h</button>
 </div>
 <svg id="metric-chart" viewBox="0 0 360 180" role="img" aria-label="Measurement history" class="mt-3 block w-full"></svg>
+<div id="metric-selection" class="chart-readout" role="status"></div>
 <p id="metric-stats" class="mt-3 text-sm text-slate-400" role="status"></p>
 <p class="mt-2 text-xs text-slate-400">Recorded once per minute. Short ranges may contain only one sample.</p>
 </section>
@@ -279,13 +297,9 @@
 </section>
 <section class="rounded-2xl border border-slate-700 bg-slate-900 p-4">
 <h3 class="text-lg font-semibold">Notifications</h3>
-<p class="text-sm text-slate-400">Choose which Battery Rust notifications to receive. Android notification permission must also be enabled.</p>
+<p class="text-sm text-slate-400">Configure the live power indicator. Android notification permission must also be enabled.</p>
 <form id="notification-form" class="mt-3">
 <label class="notification-option"><span>Live power icon <small class="block text-slate-400">Watts in the status bar</small></span><input type="checkbox" value="1"></label>
-<label class="notification-option"><span>Low battery <small class="block text-slate-400">20% or less</small></span><input type="checkbox" value="2"></label>
-<label class="notification-option"><span>High battery <small class="block text-slate-400">80% or more</small></span><input type="checkbox" value="4"></label>
-<label class="notification-option"><span>Temperature <small class="block text-slate-400">45°C or more</small></span><input type="checkbox" value="8"></label>
-<label class="notification-option"><span>Charger changes <small class="block text-slate-400">Connected or disconnected</small></span><input type="checkbox" value="16"></label>
 <button class="mt-4 rounded-lg bg-sky-700 px-4 py-2 text-sm" type="submit" disabled>Save</button>
 <p id="notification-message" role="status" class="mt-2 text-xs text-slate-400"></p>
 </form>
@@ -323,7 +337,7 @@ const notificationMessage=document.getElementById('notification-message');
 async function loadNotifications(){
  try{
   const r=await fetch('/notifications',{cache:'no-store'});if(!r.ok)throw Error();
-  const {mask}=await r.json();if(!Number.isInteger(mask)||mask<0||mask>31)throw Error();
+  const {mask}=await r.json();if(!Number.isInteger(mask)||mask<0||mask>1)throw Error();
   notificationForm.querySelectorAll('input').forEach(input=>input.checked=!!(mask & Number(input.value)));
   notificationForm.querySelector('button').disabled=false;
  }catch(e){notificationMessage.textContent='Unable to load notification settings.'}
@@ -510,15 +524,26 @@ function drawLive(id,rangeId,value,unit,color){
  samples.push(value);if(samples.length>60)samples.shift();
  const lo=Math.min(...samples),hi=Math.max(...samples),span=hi-lo;
  label.textContent='· '+lo.toFixed(1)+'–'+hi.toFixed(1)+' '+unit;
- const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);};
+ const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);return n;};
  [8,30,52].forEach(y=>add('line',{x1:4,y1:y,x2:336,y2:y,stroke:'#36475a','stroke-width':1}));
  const y=v=>span===0?30:52-(v-lo)/span*44;
  if(samples.length===1)add('circle',{cx:336,cy:30,r:3,fill:color});
  else add('polyline',{points:samples.map((v,i)=>(4+i/(samples.length-1)*332)+','+y(v)).join(' '),fill:'none',stroke:color,'stroke-width':2,'stroke-linejoin':'round'});
+ const marker=add('circle',{r:4,fill:color,visibility:'hidden'});
+ const select=e=>{
+  const rect=chart.getBoundingClientRect(),fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
+  const i=Math.round(fraction*(samples.length-1)),v=samples[i];
+  marker.setAttribute('cx',samples.length===1?336:4+i/(samples.length-1)*332);
+  marker.setAttribute('cy',y(v));marker.setAttribute('visibility','visible');
+  label.textContent='Selected · '+v.toFixed(1)+' '+unit;
+ };
+ chart.onpointerdown=select;
+ chart.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
 }
 const svg=document.getElementById('chart'), ns='http://www.w3.org/2000/svg';
 let points=[];
 let chartMode='line';
+let selectedBatteryTime=null,selectedMetricTime=null,selectedMetricPage='';
 let chartPeriod='day';
 let unplugBoundaryKnown=false;
 let sessionGap=180;
@@ -664,6 +689,27 @@ function draw(){
   });
   document.getElementById('forecast-note').textContent='Bars show the last sample in each 15-minute interval.';
  }
+ if(chartMode==='line'){
+  const defs=el('defs',{}),gradient=document.createElementNS(ns,'linearGradient');
+  gradient.setAttribute('id','battery-area');gradient.setAttribute('x1','0');gradient.setAttribute('y1','0');
+  gradient.setAttribute('x2','0');gradient.setAttribute('y2','1');
+  for(const [offset,opacity] of [['0','0.24'],['1','0.02']]){
+   const stop=document.createElementNS(ns,'stop');stop.setAttribute('offset',offset);
+   stop.setAttribute('stop-color','#76b7ff');stop.setAttribute('stop-opacity',opacity);gradient.appendChild(stop);
+  }
+  defs.appendChild(gradient);
+  let segment=[];
+  const fill=()=>{
+   if(segment.length>1){
+    const firstPoint=segment[0],lastPoint=segment[segment.length-1];
+    el('path',{d:'M '+x(firstPoint.time)+' '+y(0)+' '+segment.map(p=>'L '+x(p.time)+' '+y(p.pct)).join(' ')+
+      ' L '+x(lastPoint.time)+' '+y(0)+' Z',fill:'url(#battery-area)'});
+   }
+   segment=[];
+  };
+  for(const p of rows){if(segment.length&&p.time-segment[segment.length-1].time>180)fill();segment.push(p);}
+  fill();
+ }
  rows.forEach((p,i)=>{
   if(chartMode==='bar')return;
   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
@@ -674,11 +720,34 @@ function draw(){
   el('line',{x1:x(end),y1:y(last.pct),x2:x(forecast.time),y2:y(forecast.pct),stroke:'#76b7ff','stroke-width':2,'stroke-dasharray':'3 3'});
   document.getElementById('forecast-note').textContent='Dashed line: projected discharge (up to 6h). Estimated remaining '+durationText(forecast.remaining)+'.';
  }
- svg.onpointerdown=e=>{
-  const rect=svg.getBoundingClientRect(), pos=(e.clientX-rect.left)/rect.width*360;
-  const p=rows.reduce((a,b)=>Math.abs(x(a.time)-pos)<Math.abs(x(b.time)-pos)?a:b);
-  document.getElementById('selection').textContent=new Date(p.time*1000).toLocaleString()+' · '+p.pct+'% · '+p.status;
+ const marker=el('g',{'pointer-events':'none',visibility:'hidden'});
+ const guide=document.createElementNS(ns,'line'),dot=document.createElementNS(ns,'circle');
+ guide.setAttribute('y1',y(100));guide.setAttribute('y2',y(0));guide.setAttribute('stroke','#b8c5d4');
+ guide.setAttribute('stroke-dasharray','3 3');dot.setAttribute('r','4');
+ marker.append(guide,dot);
+ const readout=document.getElementById('selection');
+ const show=p=>{
+  selectedBatteryTime=p.time;
+  marker.setAttribute('visibility','visible');
+  guide.setAttribute('x1',x(p.time));guide.setAttribute('x2',x(p.time));
+  dot.setAttribute('cx',x(p.time));dot.setAttribute('cy',y(p.pct));
+  dot.setAttribute('fill',p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8');
+  const title=document.createElement('strong');
+  title.textContent=p.pct+'% · '+p.status;
+  const date=document.createElement('span');
+  date.textContent=new Date(p.time*1000).toLocaleString();
+  readout.replaceChildren(title,date);
  };
+ if(selectedBatteryTime!==null){
+  const p=rows.find(p=>p.time===selectedBatteryTime);
+  if(p)show(p);else{selectedBatteryTime=null;readout.replaceChildren();}
+ }
+ const select=e=>{
+  const rect=svg.getBoundingClientRect(),pos=(e.clientX-rect.left)/rect.width*360;
+  show(rows.reduce((a,b)=>Math.abs(x(a.time)-pos)<Math.abs(x(b.time)-pos)?a:b));
+ };
+ svg.onpointerdown=select;
+ svg.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
 }
 function remainingEstimate(){
  const target=document.getElementById('remaining');
@@ -754,6 +823,8 @@ const metrics={
 };
 let metricRange=600;
 function renderMetric(){
+ if(selectedMetricPage!==location.hash){selectedMetricPage=location.hash;selectedMetricTime=null;}
+ document.getElementById('metric-selection').replaceChildren();
  const metric=metrics[location.hash.slice(1)]||metrics['metric-current'];
  document.getElementById('metric-title').textContent=metric.title;
  document.querySelectorAll('[data-range]').forEach(b=>{
@@ -791,6 +862,27 @@ function renderMetric(){
   if(s.length===1)add('circle',{cx:x(s[0].time),cy:y(s[0].value),r:3,fill:'#9bd7ff'});
   else add('polyline',{points:s.map(p=>x(p.time)+','+y(p.value)).join(' '),fill:'none',stroke:'#9bd7ff','stroke-width':2});
  }
+ const marker=add('g',{'pointer-events':'none',visibility:'hidden'});
+ const line=document.createElementNS(ns,'line'),dot=document.createElementNS(ns,'circle');
+ line.setAttribute('y1',28);line.setAttribute('y2',138);line.setAttribute('stroke','#b8c5d4');line.setAttribute('stroke-dasharray','3 3');
+ dot.setAttribute('r',4);dot.setAttribute('fill','#9bd7ff');marker.append(line,dot);
+ const readout=document.getElementById('metric-selection');readout.replaceChildren();
+ const show=p=>{
+  selectedMetricTime=p.time;
+  marker.setAttribute('visibility','visible');
+  line.setAttribute('x1',x(p.time));line.setAttribute('x2',x(p.time));
+  dot.setAttribute('cx',x(p.time));dot.setAttribute('cy',y(p.value));
+  const title=document.createElement('strong'),date=document.createElement('span');
+  title.textContent=p.value.toFixed(2)+' '+metric.unit;
+  date.textContent=new Date(p.time*1000).toLocaleString();readout.replaceChildren(title,date);
+ };
+ if(selectedMetricTime!==null){const p=values.find(p=>p.time===selectedMetricTime);if(p)show(p);}
+ const select=e=>{
+  const rect=chart.getBoundingClientRect(),pos=(e.clientX-rect.left)/rect.width*360;
+  show(values.reduce((a,b)=>Math.abs(x(a.time)-pos)<Math.abs(x(b.time)-pos)?a:b));
+ };
+ chart.onpointerdown=select;
+ chart.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
  stats.textContent='Average '+avg.toFixed(2)+' '+metric.unit+' · Min '+min.toFixed(2)+' · Max '+max.toFixed(2)+' · '+values.length+' samples';
 }
 document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{metricRange=Number(b.dataset.range);renderMetric();}));

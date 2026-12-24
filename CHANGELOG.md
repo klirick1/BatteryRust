@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.1
+
+- Refresh the dashboard with dark panels and a gradient battery chart.
+- Add touch markers and time/value readouts to battery and measurement charts.
+- Remove the Android home-screen widget and automatic battery, temperature and charger alerts.
+- Keep the live power notification and its appearance settings.
+
 ## 0.21.0
 
 - Add Since unplug and Since charging chart periods.

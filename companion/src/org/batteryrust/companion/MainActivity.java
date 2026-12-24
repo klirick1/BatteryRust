@@ -15,7 +15,6 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        AlertReceiver.channel(this);
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(32, 48, 32, 32);
@@ -24,7 +23,7 @@ public class MainActivity extends Activity {
         title.setTextSize(26);
         layout.addView(title);
         TextView description = new TextView(this);
-        description.setText("Izinkan notifikasi untuk peringatan baterai dan suhu.");
+        description.setText("Izinkan notifikasi untuk indikator daya baterai.");
         layout.addView(description);
         Button permission = new Button(this);
         permission.setText("Izinkan notifikasi");
@@ -38,14 +37,6 @@ public class MainActivity extends Activity {
           }
         });
         layout.addView(permission);
-        Button test = new Button(this);
-        test.setText("Tes notifikasi");
-        test.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                AlertReceiver.post(MainActivity.this, "battery-rust-test", "Notifikasi uji Battery Rust.");
-            }
-        });
-        layout.addView(test);
         final android.content.SharedPreferences display = getSharedPreferences("display", MODE_PRIVATE);
         android.widget.Spinner icon = new android.widget.Spinner(this);
         icon.setAdapter(new android.widget.ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item,

@@ -16,7 +16,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Icon;
 
 public class AlertReceiver extends BroadcastReceiver {
-    static final String CHANNEL = "battery_alerts";
     static void power(Context context, String watts, String detail) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         String channelId = "battery_power";
@@ -49,28 +48,7 @@ public class AlertReceiver extends BroadcastReceiver {
             .setShowWhen(false).build();
         manager.notify("battery-rust-power", 2, notification);
     }
-    static void channel(Context context) {
-        NotificationManager manager = context.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Battery alerts",
-            NotificationManager.IMPORTANCE_DEFAULT));
-    }
-    static void post(Context context, String tag, String message) {
-        channel(context);
-        Intent open = new Intent(context, MainActivity.class);
-        PendingIntent intent = PendingIntent.getActivity(context, 0, open,
-            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification notification = new Notification.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Battery Rust").setContentText(message)
-            .setStyle(new Notification.BigTextStyle().bigText(message))
-            .setContentIntent(intent).setAutoCancel(true).build();
-        context.getSystemService(NotificationManager.class).notify(tag, 1, notification);
-    }
     @Override public void onReceive(Context context, Intent intent) {
-        if ("org.batteryrust.companion.WIDGET".equals(intent.getAction())) {
-            BatteryWidget.refresh(context);
-            return;
-        }
         if ("org.batteryrust.companion.CANCEL_POWER".equals(intent.getAction())) {
             context.getSystemService(NotificationManager.class).cancel("battery-rust-power", 2);
             return;
@@ -82,15 +60,9 @@ public class AlertReceiver extends BroadcastReceiver {
                 String percent = intent.getStringExtra("percent");
                 if (percent != null && percent.matches("[0-9]{1,3}"))
                     context.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putString("percent", percent).apply();
-                BatteryWidget.refresh(context);
                 try { power(context, watts, detail); } catch (SecurityException ignored) { }
             }
             return;
         }
-        if (!"org.batteryrust.companion.ALERT".equals(intent.getAction())) return;
-        String tag = intent.getStringExtra("tag");
-        String message = intent.getStringExtra("message");
-        if (tag == null || message == null || !tag.startsWith("battery-rust-")) return;
-        try { post(context, tag, message); } catch (SecurityException ignored) { }
     }
 }

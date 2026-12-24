@@ -267,10 +267,10 @@ fn form_content_type(value: &str) -> bool {
     value.split(';').next().map_or(false, |media| media.trim().eq_ignore_ascii_case("application/x-www-form-urlencoded"))
 }
 
-// Bit flags preserve the existing notification behavior until configured.
+// Preserve the live power notification preference from older installations.
 fn notification_mask() -> u8 {
     read(format!("{DATA}/notification-mask")).parse::<u8>().ok()
-        .filter(|v| *v <= 31).unwrap_or(31)
+        .filter(|v| *v <= 31).map_or(1, |v| v & 1)
 }
 
 fn save_notifications_request(req: &str) -> bool {
@@ -287,7 +287,7 @@ fn save_notifications_request(req: &str) -> bool {
         return false;
     }
     let Some(mask) = body.strip_prefix("mask=").and_then(|v| v.parse::<u8>().ok())
-        .filter(|v| *v <= 31) else { return false };
+        .filter(|v| *v <= 1) else { return false };
     let tmp = format!("{DATA}/notification-mask.tmp");
     fs::write(&tmp, mask.to_string()).is_ok() &&
         fs::rename(&tmp, format!("{DATA}/notification-mask")).is_ok()
@@ -356,25 +356,6 @@ fn ram_json() -> String {
     format!("{{\"daemon_rss_kib\":{},\"daemon_pss_kib\":{},\"daemon_peak_kib\":{}}}", n(rss), n(pss), n(peak))
 }
 
-#[derive(Default)]
-struct Alerts {
-    initialized: bool,
-    low: bool,
-    high: bool,
-    hot: bool,
-    plugged: Option<bool>,
-}
-
-// The companion owns Android notification permission and channels.
-fn notify(tag: &str, message: &str) -> bool {
-    Command::new("/system/bin/am")
-        .args(["broadcast", "--include-stopped-packages", "-n",
-            "org.batteryrust.companion/.AlertReceiver", "-a",
-            "org.batteryrust.companion.ALERT", "--es", "tag", tag, "--es", "message", message])
-        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
-        .status().map_or(false, |s| s.success())
-}
-
 fn power_values(current: Option<i64>, voltage: Option<i64>) -> Option<(f64, f64, f64)> {
     let (i, v) = (current?, voltage?);
     // Linux power_supply reports microamps and microvolts.
@@ -405,64 +386,6 @@ fn publish_power(current: Option<i64>, voltage: Option<i64>, status: &str, perce
     }
 }
 
-impl Alerts {
-    fn update(&mut self, pct: Option<i64>, temp: Option<i64>, plugged: Option<bool>, mask: u8) {
-        if !self.initialized {
-            self.low = pct.map_or(false, |p| p <= 20);
-            self.high = pct.map_or(false, |p| p >= 80);
-            self.hot = temp.map_or(false, |t| t >= 450);
-            self.plugged = plugged;
-            self.initialized = true;
-            return;
-        }
-        if let Some(p) = pct {
-            if p > 25 { self.low = false; }
-            if p < 75 { self.high = false; }
-            if mask & 2 != 0 && p <= 20 && !self.low {
-                self.low = notify("battery-rust-low", "Baterai tersisa 20% atau kurang.");
-            }
-            if mask & 4 != 0 && p >= 80 && !self.high {
-                self.high = notify("battery-rust-high", "Baterai mencapai 80% atau lebih.");
-            }
-        }
-        if let Some(t) = temp {
-            if t <= 420 { self.hot = false; }
-            if mask & 8 != 0 && t >= 450 && !self.hot {
-                self.hot = notify("battery-rust-temp", "Suhu baterai mencapai 45°C atau lebih.");
-            }
-        }
-        if let Some(connected) = plugged {
-            if self.plugged.is_some() && self.plugged != Some(connected) {
-                let message = if connected { "Charger tersambung." } else { "Charger dilepas." };
-                if mask & 16 == 0 || notify("battery-rust-charger", message) { self.plugged = Some(connected); }
-            } else { self.plugged = Some(connected); }
-        }
-    }
-}
-
-fn plugged(status: &str) -> Option<bool> {
-    let mut found = false;
-    let mut connected = false;
-    if let Ok(entries) = fs::read_dir("/sys/class/power_supply") {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if matches!(read(path.join("type")).as_str(), "USB" | "USB_DCP" | "USB_CDP" | "USB_PD" | "Mains" | "Wireless") {
-                match read(path.join("online")).as_str() {
-                    "1" => { found = true; connected = true; }
-                    "0" => found = true,
-                    _ => (),
-                }
-            }
-        }
-    }
-    if found { Some(connected) } else {
-        match status {
-            "Charging" | "Full" => Some(true),
-            "Discharging" => Some(false),
-            _ => None,
-        }
-    }
-}
 // Restore only a charge pause owned by an older Battery Rust version.
 fn restore_legacy_pause() {
     let marker = format!("{DATA}/paused");
@@ -476,7 +399,6 @@ fn run() {
     let listener = TcpListener::bind("127.0.0.1:8765").ok();
     if let Some(l) = &listener { let _ = l.set_nonblocking(true); }
     let mut tick = 0u32;
-    let mut alerts = Alerts::default();
     let mut power_enabled = true;
     let mut previous_status = String::new();
     let mut tracker = ChargeTracker::load();
@@ -502,16 +424,8 @@ fn run() {
             _ => None,
         };
         if tracker.update(sample) { tracker.persist(); }
-        if tick % 60 == 0 {
-            let _ = Command::new("/system/bin/am")
-                .args(["broadcast", "--include-stopped-packages", "-n",
-                    "org.batteryrust.companion/.AlertReceiver", "-a",
-                    "org.batteryrust.companion.WIDGET"])
-                .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-        }
         if tick % refresh_seconds() == 0 {
             let mask = notification_mask();
-            alerts.update(pct, temp, plugged(&status), mask);
             if mask & 1 != 0 { publish_power(current, voltage, &status, pct); }
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
