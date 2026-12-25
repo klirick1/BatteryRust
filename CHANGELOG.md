@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.51
+
+- Use empty future space on the Battery Info timeline and align the Now label with the end of observed history.
+
 ## 0.21.50
 
 - Show dashed battery forecasts in the Battery Info sparkline and status timeline.

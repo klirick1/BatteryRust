@@ -766,7 +766,9 @@ function activityTimeline(rows){
 function heroTimeline(rows,now){
  const svg=document.getElementById('hero-status-timeline'),start=now-86400;
  const forecast=batteryForecast(rows,now), historyWidth=forecast?270:360, scale=historyWidth/86400;
- document.getElementById('hero-timeline-end').textContent=forecast?'Now · Forecast →':'Now';
+ const endLabel=document.getElementById('hero-timeline-end');
+ endLabel.textContent='Now';
+ endLabel.style.marginRight=forecast?'25%':'0';
  document.getElementById('hero-day-start').textContent=new Date(start*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  svg.replaceChildren();
  const rect=(x,width,fill)=>{
@@ -789,9 +791,8 @@ function heroTimeline(rows,now){
   rect((s.from-start)*scale,Math.max(width*0.8,width-Math.min(1.5,width*0.2)),s.color);
  });
  if(forecast){
-  const color=forecast.charging?'#91e5bc':'#76b7ff';
-  for(let x=historyWidth+3;x<360;x+=9)rect(x,Math.min(5,360-x),color);
-  svg.setAttribute('aria-label','Battery status over 24 hours, with dashed forecast at right');
+  rect(historyWidth+3,360-historyWidth-3,'var(--color-panel-high)');
+  svg.setAttribute('aria-label','Battery status over 24 hours with empty future space');
  }else svg.setAttribute('aria-label','Charging and discharging timeline over 24 hours');
 }
 function heroSpark(rows,now){
