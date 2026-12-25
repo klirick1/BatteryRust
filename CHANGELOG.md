@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.54
+
+- Refresh Time Remaining and Current Session every second on active pages.
+- Remove average battery power from the dashboard session card.
+- Change the charger card title based on charging status.
+
 ## 0.21.53
 
 - Provide early time-remaining estimates from prior sessions or recent trends with low confidence.

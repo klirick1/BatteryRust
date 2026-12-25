@@ -100,7 +100,7 @@
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
 <div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current">
-<div class="power-badge-row"><span>Charging power</span><b class="power-badge" id="dashboard-charger-voltage" aria-label="USB input voltage">—</b></div>
+<div class="power-badge-row"><span id="dashboard-charger-title">Charging power</span><b class="power-badge" id="dashboard-charger-voltage" aria-label="USB input voltage">—</b></div>
 <div class="power-badge-row"><b class="cool" id="dashboard-charger-power">—</b><b class="power-badge" id="dashboard-charger-current" aria-label="USB input current">—</b></div>
 <p id="dashboard-charger-note" class="text-xs text-muted" hidden></p>
 <svg id="live-usb-chart" viewBox="0 0 340 60" preserveAspectRatio="none" role="img" aria-label="Recent USB input power" class="live-plot"></svg>
@@ -118,7 +118,6 @@
 <p class="mt-3 text-xs text-muted">Total time</p>
 <p id="session-duration" class="text-sm font-semibold">—</p>
 <b id="session-rate" class="text-sm text-accent">—</b>
-<div class="session-screen-row"><span>Average battery power</span><b id="dashboard-session-power">—</b></div>
 <div class="session-divider"></div>
 <div class="session-screen-bar" id="session-screen-bar" role="img" aria-label="Screen time unavailable">
 <i id="session-bar-on"></i><i id="session-bar-off"></i><i id="session-bar-unknown"></i>
@@ -635,9 +634,12 @@ const usbOffline=v.usb_online===false;
  const card=document.getElementById('dashboard-charger-'+(key==='max'?'power':key));
  if(card)card.textContent=label;
 });
-document.getElementById('dashboard-charger-note').textContent=usbOffline?'Charger disconnected':
- v.usb_online!==true?'USB status unavailable':Number.isFinite(v.usb_watts)?'':'USB input sensor unavailable';
-document.getElementById('dashboard-charger-note').hidden=v.usb_online===true&&Number.isFinite(v.usb_watts);
+document.getElementById('dashboard-charger-title').textContent=usbOffline?'Charger disconnected':
+ v.usb_online===true&&v.status!=='Charging'?'Charging paused':'Charging power';
+const chargerNote=document.getElementById('dashboard-charger-note');
+chargerNote.textContent=v.usb_online!==true&&!usbOffline?'USB status unavailable':
+ v.usb_online===true&&!Number.isFinite(v.usb_watts)?'USB input sensor unavailable':'';
+chargerNote.hidden=!chargerNote.textContent;
 document.getElementById('dashboard-charging-card').classList.toggle('charger-offline',usbOffline);
 [['power',v.charger_max_watts,'W',1],['current',v.charger_max_ma,'mA',0],['voltage',v.charger_max_v,'V',2]].forEach(([key,value,unit,places])=>{
  document.getElementById('charger-limit-'+key).textContent=v.status==='Charging'&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
@@ -1146,7 +1148,7 @@ async function sessionSummary(){
   sessionData=data;
  }catch(e){sessionData=null;}
  const g=sessionData,put=(id,v)=>{document.getElementById(id).textContent=v;};
- const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off','session-unknown','rate-on','rate-off','dashboard-session-delta','dashboard-session-charge','dashboard-screen-on','dashboard-screen-off','dashboard-session-power','session-average-power','charge-on','charge-off'];
+ const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off','session-unknown','rate-on','rate-off','dashboard-session-delta','dashboard-session-charge','dashboard-screen-on','dashboard-screen-off','session-average-power','charge-on','charge-off'];
  if(!g||!g.available){ids.forEach(id=>put(id,'—'));updateSessionBar(0,0,0);return;}
  const rate=Number.isFinite(g.rate)?g.rate.toFixed(1)+'%/h':'Learning';
  const power=Number.isFinite(g.average_watts)?g.average_watts.toFixed(1)+' W':'—';
@@ -1154,7 +1156,7 @@ async function sessionSummary(){
  put('dashboard-session-label',g.charging?'Charged':'Used');
  put('dashboard-session-delta',(g.delta>0?'+':'')+g.delta+'%');
  put('dashboard-session-charge',mah==='—'?'—':mah+' estimated');
- put('dashboard-session-power',power);put('session-average-power',power);
+ put('session-average-power',power);
  put('session-rate',rate);put('session-percent-rate',rate);
  put('session-duration',durationText(g.seconds));put('session-time',durationText(g.seconds));
  put('session-delta',g.first_pct+'% → '+g.last_pct+'%');put('session-mah',mah);
@@ -1390,12 +1392,12 @@ function pollVisible(force=false){
  run('ram',5000,ramUpdate);
  if(page==='dashboard'||page==='charger')run('api',1000,update);
  if(['dashboard','battery','history','session'].includes(page))run('history',30000,historyLoad);
- if(page==='dashboard'||page==='battery')run('forecast',30000,forecastUpdate);
+ if(page==='dashboard'||page==='battery')run('forecast',1000,forecastUpdate);
  if(page==='dashboard'){
   run('activity',30000,activityUpdate);
-  run('session',30000,sessionSummary);
+  run('session',1000,sessionSummary);
  }
- if(page==='session')run('session',30000,sessionSummary);
+ if(page==='session')run('session',1000,sessionSummary);
  if(page==='dashboard'||page==='health')run('health',60000,healthUpdate);
  if(page==='history')run('history-groups',30000,historyGroupsUpdate);
  if(page==='metric'){
