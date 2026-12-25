@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.37
+
+- Center the Battery Info status badge elements and adjust the text baseline.
+
 ## 0.21.36
 
 - Enlarge watt digits and W in the notification icon.

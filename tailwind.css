@@ -32,9 +32,9 @@
   .battery-hero { @apply rounded-panel border-line; }
   .status-pill { @apply inline-flex items-center gap-2 rounded-full bg-panel-high px-3 py-1 text-sm text-muted no-underline; }
   .status-pill svg { @apply size-4 fill-none stroke-current; stroke-width:1.5; }
-  .battery-hero a.status-pill { display:inline-flex; align-items:center; gap:5px; line-height:1; padding:4px 8px; font-size:13px; }
+  .battery-hero a.status-pill { display:inline-grid; grid-template-columns:14px auto 10px; align-items:center; gap:5px; line-height:1; padding:4px 8px; font-size:13px; }
   .battery-hero a.status-pill svg { display:block; flex-shrink:0; }
-  .battery-hero .status-label { display:block; line-height:1; position:relative; top:-1px; }
+  .battery-hero .status-label { display:block; line-height:1; align-self:center; transform:translateY(-2px); }
   .battery-hero a.status-pill > svg:first-child { width:14px; height:14px; }
   .battery-hero a.status-pill .status-chevron { width:10px; height:10px; stroke-linecap:round; stroke-linejoin:round; }
   .status-pill[hidden], .battery-history[hidden] { display:none; }
