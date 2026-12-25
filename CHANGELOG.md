@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.13
+
+- Redesign Current Session with used/charged percentage, estimated mAh, duration and rate.
+- Add a compact screen-on/off time bar and duration labels.
+
 ## 0.21.12
 
 - Move current and power range labels above their charts to prevent overlap.

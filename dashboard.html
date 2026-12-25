@@ -87,10 +87,19 @@
 <svg id="live-chart" viewBox="0 0 340 60" role="img" aria-label="Recent battery power" class="live-plot"></svg>
 <a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 <div class="dashboard-card summary-session">
-<p class="text-sm text-muted">Current session</p><b id="session-rate" class="mt-3 block text-2xl text-accent">—</b>
-<p id="session-duration" class="mt-1 text-xs text-muted"></p>
-<p id="dashboard-session-delta" class="mt-3 text-sm text-muted">—</p>
-<p class="mt-1 text-xs text-muted">Observed session rate</p>
+<p class="text-sm text-muted">Current session</p>
+<p class="mt-3 text-xs text-muted" id="dashboard-session-label">Used</p>
+<b id="dashboard-session-delta" class="block text-2xl text-accent">—</b>
+<p id="dashboard-session-charge" class="text-xs text-muted">—</p>
+<p class="mt-3 text-xs text-muted">Total time</p>
+<p id="session-duration" class="text-sm font-semibold">—</p>
+<b id="session-rate" class="text-sm text-accent">—</b>
+<div class="session-divider"></div>
+<div class="session-screen-bar" id="session-screen-bar" role="img" aria-label="Screen time unavailable">
+<i id="session-bar-on"></i><i id="session-bar-off"></i><i id="session-bar-unknown"></i>
+</div>
+<div class="session-screen-row"><span><i class="screen-on-dot"></i>Screen On</span><b id="dashboard-screen-on">—</b></div>
+<div class="session-screen-row"><span><i class="screen-off-dot"></i>Screen Off</span><b id="dashboard-screen-off">—</b></div>
 <a href="#session" class="card-link" aria-label="Open current session"></a>
 </div>
 </section>
@@ -777,10 +786,14 @@ function sessionSummary(){
  const groups=sessionGroups(points), g=groups[groups.length-1];
  const put=(id,v)=>document.getElementById(id).textContent=v;
  const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off','session-unknown','rate-on','rate-off'];
- if(!g||Date.now()/1000-g.rows[g.rows.length-1].time>180){ids.forEach(id=>put(id,'—'));put('dashboard-session-delta','—');return;}
+ if(!g||Date.now()/1000-g.rows[g.rows.length-1].time>180){
+  [...ids,'dashboard-session-delta','dashboard-session-charge','dashboard-screen-on','dashboard-screen-off'].forEach(id=>put(id,'—'));
+  updateSessionBar(0,0,0);return;
+ }
  const rows=g.rows,first=rows[0],last=rows[rows.length-1],seconds=last.time-first.time;
  const delta=last.pct-first.pct, rate=seconds>=60?(delta*3600/seconds):NaN;
- put('dashboard-session-delta',first.pct+'% → '+last.pct+'%');
+ put('dashboard-session-delta',(delta>0?'+':'')+delta+'%');
+ put('dashboard-session-label',g.status==='Charging'?'Charged':g.status==='Discharging'?'Used':'Change');
  let mah=0, known=0, on=0, off=0, unknown=0;
  for(let i=1;i<rows.length;i++){
   const a=rows[i-1],b=rows[i],dt=b.time-a.time;
@@ -789,7 +802,11 @@ function sessionSummary(){
   if(a.screen==='On'){on+=dt;}else if(a.screen==='Off'){off+=dt;}else{unknown+=dt;}
  }
  const rateText=Number.isFinite(rate)?Math.abs(rate).toFixed(1)+'%/h':'Learning';
- put('session-rate',rateText);put('session-duration',g.status+' · '+durationText(seconds));
+ put('session-rate',rateText);put('session-duration',durationText(seconds));
+ put('dashboard-session-charge',known>0?Math.round(mah)+' mAh estimated':'—');
+ put('dashboard-screen-on',on+off>0?durationText(on):'Unavailable');
+ put('dashboard-screen-off',on+off>0?durationText(off):'Unavailable');
+ updateSessionBar(on,off,unknown);
  put('session-time',durationText(seconds));put('session-delta',first.pct+'% → '+last.pct+'%');
  put('session-mah',known>0?Math.round(mah)+' mAh':'—');put('session-percent-rate',rateText);
  put('session-on',on+off>0?durationText(on):'Unavailable');
@@ -807,6 +824,15 @@ function sessionSummary(){
  for(const state of ['On','Off']){
   put('charge-'+state.toLowerCase(),coverage[state]>0?Math.round(charge[state])+' mAh · '+durationText(coverage[state]):'Unavailable');
  }
+}
+function updateSessionBar(on,off,unknown){
+ const total=on+off+unknown;
+ for(const [name,value] of [['on',on],['off',off],['unknown',unknown]]){
+  const el=document.getElementById('session-bar-'+name);
+  el.style.width=(total?value/total*100:0)+'%';
+ }
+ document.getElementById('session-screen-bar').setAttribute('aria-label',total?
+  'Screen on '+durationText(on)+', off '+durationText(off)+', unknown '+durationText(unknown):'Screen time unavailable');
 }
 const metrics={
  'metric-temp':{title:'Battery temperature',unit:'°C',color:'var(--color-accent)',value:p=>p.temp/10},

@@ -52,6 +52,15 @@
   .summary-remaining { grid-area:remaining; }
   .summary-health { grid-area:health; }
   .summary-session { grid-area:session; }
+  .session-divider { @apply my-3 border-t border-line; }
+  .session-screen-bar { @apply flex h-2 gap-0.5 rounded-full overflow-hidden bg-panel-high mb-2; }
+  .session-screen-bar i { @apply block rounded-full; }
+  #session-bar-on, .screen-on-dot { @apply bg-discharge; }
+  #session-bar-off, .screen-off-dot { @apply bg-slate-500; }
+  #session-bar-unknown { @apply bg-slate-700; }
+  .session-screen-row { @apply flex flex-wrap items-baseline justify-between gap-x-1 text-[11px] text-muted mt-1; }
+  .session-screen-row b { @apply text-slate-100 font-semibold; }
+  .session-screen-row i { @apply inline-block size-2 rounded-full mr-1; }
   .summary-current { grid-area:current; }
   .summary-power { grid-area:power; }
   .dashboard-summary .summary-remaining .measurements { @apply grid-cols-1 gap-1; }
