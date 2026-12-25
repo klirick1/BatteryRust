@@ -13,6 +13,43 @@ struct Sample {
 pub struct Sessions { samples: Vec<Sample> }
 
 impl Sessions {
+    pub fn daily_json(&self, now: u64) -> String {
+        let (mut charged, mut used, mut on, mut off, mut charging) = (0i64,0i64,0u64,0u64,0u64);
+        for pair in self.samples.windows(2) {
+            let (a,b) = (&pair[0], &pair[1]);
+            if a.time < now.saturating_sub(86400) || b.time > now { continue; }
+            let dt = b.time-a.time;
+            if dt > 180 { continue; }
+            let delta = b.pct-a.pct;
+            if delta.abs() <= 5 {
+                if delta>0 && b.status=="Charging" { charged+=delta; }
+                if delta<0 && b.status=="Discharging" { used-=delta; }
+            }
+            if a.screen=="On" { on+=dt; }
+            if a.screen=="Off" { off+=dt; }
+            if a.status=="Charging" { charging+=dt; }
+        }
+        format!("{{\"charged\":{charged},\"used\":{used},\"screen_on_seconds\":{on},\"screen_off_seconds\":{off},\"charging_seconds\":{charging}}}")
+    }
+    pub fn metric_json(&self, now: u64, range: u64) -> String {
+        let mut result=Vec::new();
+        for metric in 0..4 {
+            let values: Vec<f64> = self.samples.iter().filter(|s| s.time >= now.saturating_sub(range) && s.time <= now)
+                .filter_map(|s| match metric {
+                    0 => s.temp.filter(|v| (-400..=1000).contains(v)).map(|v| v as f64 / 10.0),
+                    1 => s.current.filter(|v| (-20_000_000..=20_000_000).contains(v)).map(|v| v.abs() as f64 / 1000.0),
+                    2 => s.voltage.filter(|v| (1_000_000..=6_000_000).contains(v)).map(|v| v as f64 / 1e6),
+                    _ => s.current.zip(s.voltage).filter(|(i,v)| (-20_000_000..=20_000_000).contains(i)
+                        && (1_000_000..=6_000_000).contains(v)).map(|(i,v)| (i as f64*v as f64).abs()/1e12),
+                }).collect();
+            if values.is_empty() { result.push("null".to_owned()); continue; }
+            let min=values.iter().copied().fold(f64::INFINITY,f64::min);
+            let max=values.iter().copied().fold(f64::NEG_INFINITY,f64::max);
+            let avg=values.iter().sum::<f64>()/values.len() as f64;
+            result.push(format!("{{\"min\":{min:.4},\"max\":{max:.4},\"average\":{avg:.4}}}"));
+        }
+        format!("{{\"temperature\":{},\"current\":{},\"voltage\":{},\"power\":{}}}",result[0],result[1],result[2],result[3])
+    }
     pub fn load(previous: &str, current: &str) -> Self {
         let mut s = Self::default();
         for path in [previous, current] {

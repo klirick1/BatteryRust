@@ -3,6 +3,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 mod forecast;
 mod session_stats;
+mod sensor_smoothing;
 
 const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
@@ -649,6 +650,9 @@ fn run() {
     let mut forecasts = forecast::Forecasts::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut sessions = session_stats::Sessions::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut charging_speed = ChargingSpeed::default();
+    let mut sensor_smoothing = sensor_smoothing::Smoothing::default();
+    let mut efficiency = sensor_smoothing::Efficiency::default();
+    let mut phase_trend = sensor_smoothing::PhaseTrend::default();
     let android_speed = start_android_speed_reader();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
@@ -661,7 +665,10 @@ fn run() {
         let current = number("current_now");
         let voltage = number("voltage_now");
         let status = sensor("status");
+        let smoothed = sensor_smoothing.update(current, voltage, status == "Charging");
         let (usb_online, usb_current, usb_voltage, usb_watts) = usb_input();
+        let efficiency_percent = efficiency.update(status == "Charging" && usb_online == Some(true),
+            current, voltage, usb_watts);
         let usb_online = usb_online.map_or("null", |v| if v { "true" } else { "false" });
         let usb_watts = usb_watts.map_or_else(|| "null".to_owned(), |w| format!("{w:.2}"));
         let (estimated_speed, speed_watts) = charging_speed.update(&status, current, voltage);
@@ -677,7 +684,8 @@ fn run() {
             .map_or_else(|| "null".to_owned(), |w| format!("{w:.2}"));
         let speed = system_speed.unwrap_or(estimated_speed);
         let speed_source = if system_speed.is_some() { "Android" } else { "Estimated" };
-        let phase = charging_phase(&sensor("charge_type"));
+        let (phase, phase_source) = phase_trend.update(status == "Charging",
+            charging_phase(&sensor("charge_type")), pct, current);
         let speed_watts = speed_watts.map_or_else(|| "null".to_owned(), |w| format!("{w:.2}"));
         let sample = match (pct, current) {
             (Some(pct), Some(ua)) if status == "Charging" && (0..=100).contains(&pct)
@@ -694,9 +702,13 @@ fn run() {
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
         }
-        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"usb_online\":{usb_online},\"usb_current_ua\":{},\"usb_voltage_uv\":{},\"usb_watts\":{usb_watts},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"charging_speed_watts\":{speed_watts},\"charger_max_watts\":{charger_watts},\"charger_max_ma\":{charger_current},\"charger_max_v\":{charger_voltage},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
+        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"usb_online\":{usb_online},\"usb_current_ua\":{},\"usb_voltage_uv\":{},\"usb_watts\":{usb_watts},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"charging_speed_watts\":{speed_watts},\"charger_max_watts\":{charger_watts},\"charger_max_ma\":{charger_current},\"charger_max_v\":{charger_voltage},\"charging_phase\":\"{phase}\",\"smoothed_current_ua\":{},\"smoothed_battery_watts\":{},\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage), opt(usb_current), opt(usb_voltage),
+            smoothed.0.map_or_else(|| "null".into(), |v| format!("{v:.1}")),
+            smoothed.1.map_or_else(|| "null".into(), |v| format!("{v:.3}")),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
+        let json = format!("{},\"charging_phase_source\":\"{phase_source}\",\"efficiency_percent\":{}}}", json.trim_end_matches('}'),
+            efficiency_percent.map_or_else(|| "null".into(), |v| format!("{v:.2}")));
         if tick % 15 == 0 || (!previous_status.is_empty() && previous_status != status) {
             if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{DATA}/history.csv")) {
                 let screen = screen_state();
@@ -768,6 +780,12 @@ fn run() {
                     ("application/json", health_json(&tracker))
                 } else if req.starts_with("GET /forecast ") {
                     ("application/json", forecasts.json(now))
+                } else if req.starts_with("GET /activity ") {
+                    ("application/json", sessions.daily_json(now))
+                } else if req.starts_with("GET /metric-stats?") {
+                    let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
+                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
+                    ("application/json", sessions.metric_json(now, range))
                 } else if req.starts_with("GET /session?") || req.starts_with("GET /session ") {
                     let gap = req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
                         .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 180|600|1800)).unwrap_or(180);

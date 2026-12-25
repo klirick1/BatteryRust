@@ -614,14 +614,7 @@ document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
 document.getElementById('battery-ring').style.setProperty('--level',Math.max(0,Math.min(100,Number(v.percent)||0))+'%');
 document.getElementById('battery-ring').classList.toggle('is-discharging',v.status==='Discharging');
 document.getElementById('hero-temp').textContent=fmt(v.temp_deci_c,10,'°C');
-const batteryWatts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
- ?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
-const efficiency=v.status==='Charging'&&v.usb_online===true&&Number.isFinite(v.usb_watts)&&v.usb_watts>0
- ?batteryWatts/v.usb_watts*100:NaN;
-if(Number.isFinite(efficiency)&&efficiency>=0&&efficiency<=100){
- efficiencySamples.push(efficiency);if(efficiencySamples.length>10)efficiencySamples.shift();
-}else efficiencySamples.length=0;
-const averageEfficiency=efficiencySamples.length?efficiencySamples.reduce((a,b)=>a+b,0)/efficiencySamples.length:NaN;
+const averageEfficiency=v.efficiency_percent;
 const efficiencyLabel=document.getElementById('hero-efficiency');
 efficiencyLabel.textContent=Number.isFinite(averageEfficiency)?averageEfficiency.toFixed(0)+'%':'—';
 efficiencyLabel.title='Estimated battery-side power divided by USB input power. Sensor timing and accuracy can affect this value.';
@@ -652,12 +645,11 @@ document.getElementById('power-battery-current').textContent=fmt(v.current_ua,10
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
-const watts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
+const watts=Number.isFinite(v.smoothed_battery_watts)?v.smoothed_battery_watts:NaN;
 drawLive('live-chart',null,watts,'W','var(--color-charge)');
 drawLive('live-usb-chart',null,v.usb_online===false?0:v.usb_online===true&&Number.isFinite(v.usb_watts)?v.usb_watts:NaN,'W','var(--color-current)');
 saveLiveMetrics();
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
-const efficiencySamples=[];
 const liveMetrics={'live-chart':[],'live-usb-chart':[],'live-current':[]};
 // Restore recent browser samples, including USB readings not stored in legacy history.
 const liveStorageKey='battery-rust-live-power-v1';
@@ -895,7 +887,7 @@ function draw(){
  el('text',{x:346,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(plotEnd));
  if(forecast)el('text',{x:x(end)-2,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(end));
  const totals=dayTotals(rows);
- const daily=dayTotals(points.filter(p=>p.time>=now-86400&&p.time<=now));
+ const daily=daemonActivity||{used:0,charged:0};
  heroTimeline(points,now);
  heroSpark(points,now);
  document.getElementById('hero-used').textContent='−'+daily.used+'%';
@@ -1143,6 +1135,18 @@ const durationText=s=>{
  return hours?(hours+'h'+(rest?' '+rest+'m':'')):minutes?minutes+'m':Math.floor(s)+'s';
 };
 let sessionData=null;
+let daemonActivity=null, metricStats=null;
+async function activityUpdate(){
+ try{const r=await fetch('/activity',{cache:'no-store'});if(!r.ok)throw Error();daemonActivity=await r.json();}
+ catch(e){daemonActivity=null;}
+}
+async function metricStatsUpdate(){
+ const range=metricRange;
+ try{const r=await fetch('/metric-stats?range='+range,{cache:'no-store'});if(!r.ok)throw Error();
+  const data=await r.json();if(range!==metricRange)return;metricStats=data;
+ }catch(e){metricStats=null;}
+ if(!document.getElementById('metric-page').hidden)renderMetric();
+}
 async function sessionSummary(){
  const gap=sessionGap;
  try{
@@ -1254,9 +1258,13 @@ function renderMetric(){
  };
  chart.onpointerdown=select;
  chart.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
- for(const [id,value] of [['average',avg],['minimum',min],['maximum',max]])stat(id,value.toFixed(2)+' '+metric.unit);
+ const key={'metric-temp':'temperature','metric-current':'current','metric-voltage':'voltage','metric-power':'power'}[location.hash.slice(1)];
+ const summary=metricStats?.[key];
+ for(const [id,field] of [['average','average'],['minimum','min'],['maximum','max']]){
+  const value=summary?.[field];stat(id,Number.isFinite(value)?value.toFixed(2)+' '+metric.unit:'—');
+ }
 }
-document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{metricRange=Number(b.dataset.range);renderMetric();}));
+document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{metricRange=Number(b.dataset.range);metricStats=null;renderMetric();metricStatsUpdate();}));
 let historyFilter='All';
 document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
  historyFilter=button.dataset.filter;historyList();
@@ -1394,7 +1402,7 @@ async function historyLoad(){try{
  if(!document.getElementById('metric-page').hidden)renderMetric();
  draw();
 }catch(e){document.getElementById('history-updated').textContent='History update failed';document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();forecastUpdate();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(forecastUpdate,30000);setInterval(updateHistoryAge,1000);
+loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();forecastUpdate();activityUpdate();metricStatsUpdate();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(forecastUpdate,30000);setInterval(activityUpdate,30000);setInterval(metricStatsUpdate,30000);setInterval(updateHistoryAge,1000);
 </script>
 </body>
 </html>

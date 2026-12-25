@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.45
+
+- Calculate charging phase trends, sensor smoothing and efficiency in the daemon.
+- Serve daily activity totals and sensor summaries from the daemon.
+
 ## 0.21.44
 
 - Calculate battery forecasts and current session statistics in the background daemon.
