@@ -991,6 +991,8 @@ function remainingEstimate(){
  if(!f){target.textContent='—';source.textContent='Forecast unavailable';return;}
  if(f.state==='Full'){target.textContent='Full';return;}
  if(f.state!=='Ready'){target.textContent=f.state==='Learning'?'Learning':'—';return;}
+ source.textContent=(f.charging?'Time to full':'Time to empty')+' · '+(f.source||'Background logging')
+  +(f.confidence==='Low'?' · Low confidence':' · Estimated');
  target.textContent=durationText(f.remaining_seconds);
  on.textContent=Number.isFinite(f.screen_on_seconds)?durationText(f.screen_on_seconds):'Learning';
  off.textContent=Number.isFinite(f.screen_off_seconds)?durationText(f.screen_off_seconds):'Learning';

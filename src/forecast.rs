@@ -54,8 +54,39 @@ impl Forecasts {
         let first = &self.points[start];
         let elapsed = last.time - first.time;
         let change = (last.pct - first.pct).abs();
-        if change < 2 || elapsed < 900 { return unavailable("Learning"); }
-        let rate = elapsed as f64 / change as f64;
+        let stable = change >= 2 && elapsed >= 900;
+        // Use completed, continuous runs of the same status while the current
+        // run is too short. Do not bridge recording gaps or reversed levels.
+        let historical_rate = || {
+            let mut rates=Vec::new();
+            let mut end=start;
+            while end>0 {
+                let mut i=end-1;
+                let last=&self.points[i];
+                if last.status != last_status(charging) { end=i; continue; }
+                while i>0 {
+                    let (a,b)=(&self.points[i-1],&self.points[i]);
+                    if a.status!=last.status || b.time-a.time>180
+                        || (charging && a.pct>b.pct) || (!charging && a.pct<b.pct) { break; }
+                    i-=1;
+                }
+                let dt=last.time-self.points[i].time;
+                let dp=(last.pct-self.points[i].pct).abs();
+                if dt>=900 && dp>=2 { rates.push(dt as f64/dp as f64); }
+                end=i;
+            }
+            if rates.is_empty() { None } else {
+                rates.sort_by(|a,b| a.total_cmp(b));
+                Some(rates[rates.len()/2])
+            }
+        };
+        let (rate,confidence,source)=if stable {
+            (elapsed as f64/change as f64,"Estimated","Current session")
+        } else if let Some(rate)=historical_rate() {
+            (rate,"Low","Previous sessions")
+        } else if change>=1 && elapsed>=60 {
+            (elapsed as f64/change as f64,"Low","Recent trend")
+        } else { return unavailable("Learning"); };
         let mut remaining = if charging { (100-last.pct) as f64 * rate } else { last.pct as f64 * rate };
         if charging {
             let mut seconds = 0;
@@ -83,11 +114,15 @@ impl Forecasts {
                 format!("{:.0}", (if charging {100-last.pct} else {last.pct}) as f64 * seconds as f64 / delta as f64)
             } else { "null".into() }
         };
-        format!("{{\"state\":\"Ready\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{},\"screen_off_seconds\":{},\"time\":{now},\"percent\":{},\"projected_percent\":{:.3}}}",
+        format!("{{\"state\":\"Ready\",\"confidence\":\"{confidence}\",\"source\":\"{source}\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{},\"screen_off_seconds\":{},\"time\":{now},\"percent\":{},\"projected_percent\":{:.3}}}",
             screen("On"), screen("Off"), last.pct,
             if charging { last.pct as f64 + (100-last.pct) as f64 * (remaining.min(21600.0)/remaining) }
             else { last.pct as f64 * (1.0-remaining.min(21600.0)/remaining) })
     }
+}
+
+fn last_status(charging: bool) -> &'static str {
+    if charging { "Charging" } else { "Discharging" }
 }
 
 fn unavailable(state: &str) -> String {
@@ -113,5 +148,15 @@ mod tests {
         let timestamp = json.split_once("\"time\":").unwrap().1.split(',').next().unwrap();
         assert_eq!(timestamp.parse::<u64>().unwrap(), 1900);
         assert!(f.json(2200).contains("Unavailable"));
+    }
+    #[test]
+    fn early_forecast_uses_previous_session() {
+        let mut f=Forecasts::default();
+        for i in 0..=60 { f.record(1000+i*15,Some(40+(i/10) as i64),"Charging","On"); }
+        f.record(1915,Some(46),"Discharging","On");
+        f.record(1930,Some(45),"Charging","On");
+        let json=f.json(1930);
+        assert!(json.contains("Previous sessions"));
+        assert!(json.contains("Low"));
     }
 }

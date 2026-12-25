@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.53
+
+- Provide early time-remaining estimates from prior sessions or recent trends with low confidence.
+- Switch to the current session estimate when enough data is available.
+
 ## 0.21.52
 
 - Load Battery Health automatically on the dashboard and refresh it every 60 seconds.
