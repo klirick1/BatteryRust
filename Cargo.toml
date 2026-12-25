@@ -1,7 +1,11 @@
 [package]
 name = "battery-rust"
-version = "0.21.13"
+version = "0.21.14"
 edition = "2021"
+
+[dependencies]
+ed25519-dalek = { version = "2.2", default-features = false, features = ["std"] }
+sha2 = "0.10"
 
 [workspace]
 

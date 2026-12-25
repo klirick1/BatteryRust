@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.14
+
+- Add update checks and installation controls in Settings.
+- Verify release ZIPs with Ed25519 signatures and SHA-256 before Magisk installation.
+- Show update job status and provide a signed-release workflow.
+
 ## 0.21.13
 
 - Redesign Current Session with used/charged percentage, estimated mAh, duration and rate.

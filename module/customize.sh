@@ -6,6 +6,7 @@ set_perm "$MODPATH/uninstall.sh" 0 0 0755
 set_perm "$MODPATH/action.sh" 0 0 0755
 set_perm "$MODPATH/apply-live.sh" 0 0 0755
 set_perm "$MODPATH/wait-live.sh" 0 0 0755
+set_perm "$MODPATH/web-update.sh" 0 0 0755
 set_perm "$MODPATH/companion.apk" 0 0 0644
 # Magisk sources this file and removes it after finalizing the update.
 # A detached worker waits for that cleanup and the update marker.

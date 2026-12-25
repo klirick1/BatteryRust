@@ -4,4 +4,5 @@
 /companion/build/
 /companion/*.jks
 /module/battery-rust
+/.release-keys/
 /*.zip

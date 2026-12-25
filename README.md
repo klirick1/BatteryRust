@@ -1,5 +1,18 @@
 # Battery Rust
 
+## Signed releases
+
+After `bash build.sh`, run `bash sign-release.sh` and upload the ZIP,
+`releases/SHA256SUMS.txt` and `releases/SHA256SUMS.txt.sig` to the same
+GitHub release. The dashboard accepts only signatures matching the embedded
+public key. Older releases without these assets cannot be installed through
+the dashboard.
+
+The signing key defaults to `.release-keys/release.pem` and can be supplied
+with `BATTERY_RUST_SIGNING_KEY`. Keep a secure offline backup of the key.
+It is excluded from Git. Losing it prevents future signed updates for
+installed versions using this public key.
+
 Experimental Magisk module for arm64 Android 13. It samples battery sysfs
 once per second and records a row every 15 seconds. History rotates at 2 MB.
 Charging status changes also create a history row. Notification refresh defaults

@@ -1,8 +1,143 @@
 use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, process::{Command, Stdio}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use ed25519_dalek::{Signature, VerifyingKey};
+use sha2::{Digest, Sha256};
 
 const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
 const ENABLE: &str = "/sys/class/power_supply/battery/charging_enabled";
+const UPDATE_METADATA: &str = "https://raw.githubusercontent.com/klirick1/BatteryRust/main/update.json";
+
+fn update_field<'a>(json: &'a str, key: &str) -> Option<&'a str> {
+    json.split_once(&format!("\"{key}\""))?.1.trim_start().strip_prefix(':')
+        .map(str::trim_start)
+}
+
+fn update_info(json: &str) -> Option<(String, u32)> {
+    let version = update_field(json, "version")?.strip_prefix('"')?.split_once('"')?.0;
+    if version.len() > 32 || version.split('.').count() != 3 ||
+        !version.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit())) { return None; }
+    let code = update_field(json, "versionCode")?.split(|c: char| !c.is_ascii_digit()).next()?.parse::<u32>().ok()?;
+    Some((version.to_owned(), code))
+}
+
+fn installed_code() -> u32 {
+    let prop = read("/data/adb/modules/battery_rust/module.prop");
+    prop.lines().find_map(|l| l.strip_prefix("versionCode=")?.parse().ok()).unwrap_or(0)
+}
+
+fn installed_version() -> String {
+    let prop = read("/data/adb/modules/battery_rust/module.prop");
+    prop.lines().find_map(|l| l.strip_prefix("version="))
+        .filter(|v| v.len() <= 32 && v.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+        .unwrap_or("Unknown").to_owned()
+}
+
+fn latest_update() -> Option<(String, u32)> {
+    let output = Command::new("curl").args(["--fail", "--silent", "--show-error", "--proto", "=https",
+        "--connect-timeout", "8", "--max-time", "15", UPDATE_METADATA]).output();
+    output.ok().filter(|o| o.status.success() && o.stdout.len() < 8192)
+        .and_then(|o| String::from_utf8(o.stdout).ok()).and_then(|s| update_info(&s))
+}
+
+fn update_check() -> String {
+    match latest_update() {
+        Some((version, code)) => format!("{{\"version\":\"{version}\",\"versionCode\":{code},\"installedVersion\":\"{}\",\"installedCode\":{},\"available\":{}}}",
+            installed_version(), installed_code(), installed_code() > 0 && code > installed_code()),
+        None => "{\"error\":\"Unable to check GitHub release\"}".into(),
+    }
+}
+
+fn start_web_update(req: &str) -> bool {
+    let Some((headers, body)) = req.split_once("\r\n\r\n") else { return false };
+    let header = |name: &str| headers.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case(name).then_some(value.trim())
+    });
+    if !headers.starts_with("POST /web-update ") || header("Host") != Some("127.0.0.1:8765")
+        || header("Origin") != Some("http://127.0.0.1:8765")
+        || !header("Content-Type").map_or(false, form_content_type)
+        || header("Content-Length").and_then(|v| v.parse::<usize>().ok()) != Some(body.len())
+        || body != "install=1" || installed_code() == 0 { return false; }
+    let script = "/data/adb/modules/battery_rust/web-update.sh";
+    Path::new(script).exists() && Command::new("sh")
+        .args(["-c", "nohup /data/adb/modules/battery_rust/battery-rust --web-update-worker </dev/null >/dev/null 2>&1 &"])
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().map_or(false, |s| s.success())
+}
+
+fn web_update_worker() {
+    let status = format!("{DATA}/web-update-status");
+    let _ = fs::write(&status, "Checking release");
+    let Some((version, code)) = latest_update() else {
+        let _ = fs::write(status, "Update failed: cannot check GitHub"); return;
+    };
+    if installed_code() == 0 || code <= installed_code() {
+        let _ = fs::write(status, "No newer version available"); return;
+    }
+    let base = format!("https://github.com/klirick1/BatteryRust/releases/download/v{version}");
+    let name = format!("BatteryRust-X00TD-v{version}.zip");
+    let dir = format!("{DATA}/verified-update");
+    if fs::create_dir(&dir).is_err() {
+        let _ = fs::write(&status, "Update failed: another update is running or staging needs inspection"); return;
+    }
+    let result = (|| -> Result<(), &'static str> {
+        fs::write(&status, "Downloading update").map_err(|_| "status")?;
+        for asset in ["SHA256SUMS.txt", "SHA256SUMS.txt.sig", name.as_str()] {
+            let ok = Command::new("curl").args(["--fail", "--location", "--silent", "--show-error",
+                "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "15", "--max-time", "180",
+                "--max-filesize", "100000000",
+                "--output", &format!("{dir}/{asset}"), &format!("{base}/{asset}")]).status()
+                .map_or(false, |s| s.success());
+            if !ok { return Err("download signed release"); }
+        }
+        fs::write(&status, "Verifying update").map_err(|_| "status")?;
+        let sums = fs::read(format!("{dir}/SHA256SUMS.txt")).map_err(|_| "checksum file")?;
+        let sig = fs::read(format!("{dir}/SHA256SUMS.txt.sig")).map_err(|_| "signature file")?;
+        if sums.len() > 65536 || !verify_release(&sums, &sig, &name, &format!("{dir}/{name}")) {
+            return Err("signature or checksum");
+        }
+        fs::write(&status, "Installing update through Magisk").map_err(|_| "status")?;
+        let result = Command::new("sh").arg("/data/adb/modules/battery_rust/web-update.sh")
+            .args([version, code.to_string(), format!("{dir}/{name}")]).status().map_err(|_| "installer")?;
+        if !result.success() { return Err("Magisk install"); }
+        Ok(())
+    })();
+    if let Err(error) = result { let _ = fs::write(&status, format!("Update failed: {error}")); }
+    let _ = fs::remove_dir_all(dir);
+}
+
+fn verify_release(sums: &[u8], signature: &[u8], name: &str, zip: &str) -> bool {
+    let Ok(key) = VerifyingKey::from_bytes(include_bytes!("release-public-key.bin")) else { return false };
+    let Ok(sig) = Signature::from_slice(signature) else { return false };
+    if key.verify_strict(sums, &sig).is_err() { return false; }
+    let Ok(text) = std::str::from_utf8(sums) else { return false };
+    let expected = text.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        let hash = parts.next()?;
+        let file = parts.next()?.trim_start_matches('*');
+        (file == name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) && parts.next().is_none()).then_some(hash)
+    });
+    let Some(expected) = expected else { return false };
+    let Ok(mut file) = fs::File::open(zip) else { return false };
+    let mut hash = Sha256::new();
+    if std::io::copy(&mut file, &mut hash).is_err() { return false; }
+    format!("{:x}", hash.finalize()).eq_ignore_ascii_case(expected)
+}
+
+fn web_update_check_async() -> String {
+    use std::sync::{Mutex, OnceLock};
+    static STATE: OnceLock<Mutex<Option<(Instant, String)>>> = OnceLock::new();
+    let state = STATE.get_or_init(|| Mutex::new(None));
+    let mut guard = state.lock().unwrap();
+    if let Some((at, result)) = guard.as_ref() {
+        if at.elapsed() < Duration::from_secs(30) { return result.clone(); }
+    }
+    *guard = Some((Instant::now(), "{\"checking\":true}".into()));
+    thread::spawn(move || {
+        let result = update_check();
+        *state.lock().unwrap() = Some((Instant::now(), result));
+    });
+    "{\"checking\":true}".into()
+}
 
 fn refresh_seconds() -> u32 {
     read(format!("{DATA}/refresh-seconds")).parse::<u32>().ok()
@@ -508,7 +643,21 @@ fn run() {
                     }
                 }
                 let req = std::str::from_utf8(&buf).unwrap_or("");
-                let (typ, body) = if req.starts_with("POST /restore-history ") {
+                let (typ, body) = if req.starts_with("POST /web-update ") {
+                    ("application/json", format!("{{\"started\":{}}}", start_web_update(req)))
+                } else if req.starts_with("GET /web-update-status ") {
+                    let status = read(format!("{DATA}/web-update-status"));
+                    let safe: &str = if status.starts_with("Checking") { "Checking release" }
+                        else if status.starts_with("Downloading") { "Downloading update" }
+                        else if status.starts_with("Verifying") { "Verifying signature and checksum" }
+                        else if status.starts_with("Installing") { "Installing update" }
+                        else if status.starts_with("Installed") { "Installed through Magisk; live activation pending or reboot required" }
+                        else if status.starts_with("No newer") { "No newer version available" }
+                        else if status.is_empty() { "Idle" } else { "Update failed; inspect web-update-status on device" };
+                    ("application/json", format!("{{\"status\":\"{safe}\"}}"))
+                } else if req.starts_with("GET /web-update-check ") {
+                    ("application/json", web_update_check_async())
+                } else if req.starts_with("POST /restore-history ") {
                     ("application/json", format!("{{\"saved\":{}}}", restore_history_request(req)))
                 } else if req.starts_with("POST /refresh ") {
                     ("application/json", format!("{{\"saved\":{}}}", save_refresh_request(req)))
@@ -544,6 +693,10 @@ fn run() {
 }
 fn opt(n: Option<i64>) -> String { n.map_or_else(|| "null".into(), |v| v.to_string()) }
 fn main() {
+    if std::env::args().any(|arg| arg == "--web-update-worker") {
+        web_update_worker();
+        return;
+    }
     if std::env::args().any(|arg| arg == "--sample") {
         for name in ["capacity", "status", "temp", "current_now", "voltage_now"] {
             println!("{name}={}", sensor(name));
@@ -555,6 +708,18 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn rejects_invalid_update_metadata() {
+        use super::update_info;
+        assert_eq!(update_info(r#"{"version":"0.21.14","versionCode":66}"#), Some(("0.21.14".into(), 66)));
+        assert!(update_info(r#"{"version":"../../bad","versionCode":66}"#).is_none());
+        assert!(update_info(r#"{"version":"0.21.14","versionCode":"66"}"#).is_none());
+    }
+    #[test]
+    fn rejects_unsigned_or_tampered_release() {
+        assert!(!super::verify_release(b"invalid checksum", &[0; 64], "test.zip", "test.zip"));
+        assert!(!super::verify_release(b"", &[], "test.zip", "test.zip"));
+    }
     #[test]
     fn validates_history_restore_rows() {
         use super::valid_history_csv;
