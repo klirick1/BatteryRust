@@ -210,7 +210,7 @@
 <option value="1200">20 minutes</option><option value="1800">30 minutes</option><option value="3600">60 minutes</option>
 </select>
 <button type="submit" class="rounded-lg bg-sky-700 px-3 py-2">Save</button>
-<p class="text-xs text-muted">Dashboard updates every 5 seconds. Sensors are sampled every second. History is recorded every 15 seconds and when charging status changes.</p>
+<p class="text-xs text-muted">Dashboard updates every second. RAM usage updates every 5 seconds. Sensors are sampled every second. History is recorded every 15 seconds and when charging status changes.</p>
 <p id="refresh-message" role="status"></p>
 </form>
 </section>
@@ -251,7 +251,10 @@
 </section>
 </div>
 <div id="history-page" class="space-y-4" hidden>
+<div class="flex flex-wrap items-baseline justify-between gap-2">
 <h2 class="text-2xl font-semibold">Battery History</h2>
+<span id="history-updated" class="text-xs text-muted" role="status">Updating…</span>
+</div>
 <section class="rounded-2xl border border-line bg-panel p-4">
 <p class="text-sm text-muted">Charging and discharging sessions from recorded samples.</p>
 <div class="mt-3 flex flex-wrap gap-2" id="history-filters">
@@ -260,7 +263,7 @@
 <button data-filter="Discharging" class="rounded-lg bg-panel-high px-3 py-2 text-sm">Discharging</button>
 </div>
 <div id="history-list" class="mt-3 space-y-2"></div>
-<button class="mt-2 rounded-lg bg-slate-700 px-4 py-2 text-sm hover:bg-slate-600" onclick="historyLoad()">Refresh</button></section>
+</section>
 </div>
 </main>
 <script>
@@ -436,7 +439,7 @@ async function ramUpdate(){try{
  document.getElementById('memory-rss').textContent=mib(m.daemon_rss_kib);
  document.getElementById('memory-pss').textContent=mib(m.daemon_pss_kib);
  document.getElementById('memory-peak').textContent=mib(m.daemon_peak_kib);
- document.getElementById('memory-message').textContent=Number.isFinite(m.daemon_pss_kib)?'Updates every 10 seconds.':'PSS unavailable on this kernel.';
+ document.getElementById('memory-message').textContent=Number.isFinite(m.daemon_pss_kib)?'Updates every 5 seconds.':'PSS unavailable on this kernel.';
 }catch(e){['ram-rss','memory-rss','memory-pss','memory-peak'].forEach(id=>document.getElementById(id).textContent='—');
  document.getElementById('memory-message').textContent='Memory data unavailable.'}}
 async function update(){try{
@@ -610,6 +613,8 @@ function draw(){
  }
  document.getElementById('battery-chart-title').textContent=chartPeriod==='day'?'Battery · last 24h':chartPeriod==='unplug'?'Battery · since unplug':'Battery · since charging';
  const rows=points.filter(p=>p.time>=first&&p.time<=now);
+ activityTimeline(rows);
+ if(document.getElementById('battery-history').hidden)return;
  svg.replaceChildren();
  const empty=document.getElementById('empty');
  empty.textContent=rows.length?'':'Belum ada riwayat baterai.';
@@ -644,7 +649,6 @@ function draw(){
  el('text',{x:346,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(plotEnd));
  if(forecast)el('text',{x:x(end)-2,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(end));
  const totals=dayTotals(rows);
- activityTimeline(rows);
  document.getElementById('day-totals').textContent='Charged +'+totals.charged+'% · Used −'+totals.used+'% (observed)';
  document.getElementById('forecast-note').textContent='';
  if(chartMode==='bar'){
@@ -677,12 +681,20 @@ function draw(){
   for(const p of rows){if(segment.length&&p.time-segment[segment.length-1].time>180)fill();segment.push(p);}
   fill();
  }
- rows.forEach((p,i)=>{
-  if(chartMode==='bar')return;
-  const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'var(--color-discharge)':'#94a3b8';
-  if(i&&p.time-rows[i-1].time<=180){const prev=rows[i-1];el('line',{x1:x(prev.time),y1:y(prev.pct),x2:x(p.time),y2:y(p.pct),stroke:color,'stroke-width':2.5,'stroke-linecap':'round'});}
-  else el('circle',{cx:x(p.time),cy:y(p.pct),r:3,fill:color});
- });
+ if(chartMode==='line'){
+  const strokes=new Map();
+  rows.forEach((p,i)=>{
+   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'var(--color-discharge)':'#94a3b8';
+   const prev=rows[i-1];
+   const from=prev&&p.time-prev.time<=180?prev:p;
+   const commands=strokes.get(color)||[];
+   commands.push('M '+x(from.time).toFixed(2)+' '+y(from.pct).toFixed(2)+
+    ' L '+(x(p.time)+(from===p?0.01:0)).toFixed(2)+' '+y(p.pct).toFixed(2));
+   strokes.set(color,commands);
+  });
+  strokes.forEach((commands,color)=>el('path',{d:commands.join(' '),fill:'none',stroke:color,
+   'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));
+ }
  if(forecast){
   el('line',{x1:x(end),y1:y(last.pct),x2:x(forecast.time),y2:y(forecast.pct),stroke:'var(--color-discharge)','stroke-width':2,'stroke-dasharray':'3 3'});
   document.getElementById('forecast-note').textContent='Dashed line: projected discharge (up to 6h). Estimated remaining '+durationText(forecast.remaining)+'.';
@@ -963,6 +975,15 @@ function historyList(){
   list.appendChild(row);
  });
 }
+let historyUpdatedAt=null;
+function updateHistoryAge(){
+ const label=document.getElementById('history-updated');
+ if(!historyUpdatedAt)return;
+ const seconds=Math.max(0,Math.floor((Date.now()-historyUpdatedAt)/1000));
+ const age=seconds<60?seconds+'s':Math.floor(seconds/60)+'m';
+ const text=seconds<2?'Updated just now':'Updated '+age+' ago';
+ if(label.textContent!==text)label.textContent=text;
+}
 async function historyLoad(){try{
  const r=await fetch('/history',{cache:'no-store'});
  if(!r.ok)throw Error();
@@ -975,12 +996,14 @@ async function historyLoad(){try{
   return {time:num(0),pct:num(1),temp:num(2),counter:num(7),voltage:Number.isFinite(voltage)?voltage/1e6:NaN,screen:fields[6]||'Unknown',current:Number.isFinite(current)?Math.abs(current)/1000:NaN,
    power:validPower?Math.abs(current*voltage)/1e12:NaN,status:fields[5]};
  }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).sort((a,b)=>a.time-b.time).slice(-43200);
+ historyUpdatedAt=Date.now();
+ updateHistoryAge();
  const all=points;
  historyList();remainingEstimate();sessionSummary();
  if(!document.getElementById('metric-page').hidden)renderMetric();
  draw();
-}catch(e){document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-navigate();update();ramUpdate();healthUpdate();historyLoad();setInterval(update,5000);setInterval(ramUpdate,10000);setInterval(healthUpdate,60000);setInterval(historyLoad,60000);
+}catch(e){document.getElementById('history-updated').textContent='History update failed';document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
+navigate();update();ramUpdate();healthUpdate();historyLoad();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(updateHistoryAge,1000);
 </script>
 </body>
 </html>

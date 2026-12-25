@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.10
+
+- Combine battery chart lines into SVG paths and skip rendering the hidden chart.
+- Refresh live dashboard readings every second and RAM usage every 5 seconds.
+- Refresh history every 30 seconds and keep health updates at 60 seconds.
+- Replace the History refresh button with an updated-time indicator beside the heading.
+
 ## 0.21.9
 
 - Remove the separate Live measurements section.
