@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.7
+
+- Make Battery Info compact with a status icon and a link to battery details.
+- Add chart icons to reveal line and bar history views on demand.
+- Keep power, current and temperature beside the battery indicator.
+
 ## 0.21.6
 
 - Combine the battery history chart and its controls with the Battery Info card.

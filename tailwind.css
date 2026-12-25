@@ -30,11 +30,23 @@
   .card-link { @apply inline-block text-accent mt-1.5 text-xs; }
   .dashboard-card { @apply relative; }
   .battery-hero { @apply rounded-panel border-line; }
+  .status-pill { @apply inline-flex items-center gap-2 rounded-full bg-panel-high px-3 py-1 text-sm text-muted no-underline; }
+  .status-pill svg { @apply size-4 fill-none stroke-current; stroke-width:1.5; }
+  .hero-chart-controls { @apply mt-3 flex gap-2; }
+  .hero-chart-controls button { @apply grid size-10 place-items-center rounded-full bg-panel-high text-accent; }
+  .hero-chart-controls button[aria-pressed="true"] { @apply bg-selected; }
+  .hero-chart-controls svg { @apply size-5; }
+  .hero-chart-controls button:first-child svg { @apply fill-none stroke-current; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .hero-chart-controls button:last-child svg { @apply fill-current; }
   .battery-history { @apply mt-4 pt-4 border-t border-line; }
   .battery-hero-body { @apply flex items-center justify-between gap-3 mt-4; }
   .battery-ring { @apply grid place-items-center rounded-full shrink-0; width:clamp(112px,35vw,168px); aspect-ratio:1; background:conic-gradient(var(--color-charge) var(--level,0%), var(--color-panel-high) 0); padding:6px; }
   .battery-ring strong { @apply grid place-items-center rounded-full w-full h-full bg-panel; }
-  .battery-hero-side { @apply self-start; }
+  .battery-hero-side { @apply min-w-0; }
+  .hero-readings { @apply mt-2 space-y-1.5; }
+  .hero-readings div { @apply flex flex-wrap items-baseline justify-between gap-x-2; }
+  .hero-readings dt { @apply text-xs text-muted; }
+  .hero-readings dd { @apply text-sm font-semibold text-accent; }
   .dashboard-summary { @apply grid grid-cols-2 gap-3 bg-transparent; grid-template-areas:"remaining session" "health session"; }
   .dashboard-summary .dashboard-card { @apply min-w-0 border border-line p-3; }
   .summary-remaining { grid-area:remaining; }

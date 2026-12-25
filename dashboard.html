@@ -25,7 +25,10 @@
 <section class="battery-hero border p-4" aria-label="Battery information">
 <div class="flex items-center justify-between gap-2">
 <h2 class="text-base font-semibold">Battery info</h2>
-<p class="rounded-full bg-panel-high px-3 py-1 text-sm text-muted" id="status">Connecting…</p>
+<a href="#battery" class="status-pill" aria-label="Open battery details">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v2h3v16H6V5h3z M9 8h6v10H9z"/></svg>
+<span id="status">Connecting…</span><span aria-hidden="true">›</span>
+</a>
 </div>
 <div class="battery-hero-body">
 <div class="battery-ring" id="battery-ring">
@@ -33,10 +36,18 @@
 </div>
 <div class="battery-hero-side">
 <p id="charging-speed" class="mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs text-muted" aria-live="polite">—</p>
+<div class="hero-chart-controls" aria-label="Battery chart display">
+<button type="button" data-chart-view="line" aria-label="Show line chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-7 4 4 8-10"/></svg></button>
+<button type="button" data-chart-view="bar" aria-label="Show bar chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9z M10 20V4h4v16z M16 20V8h4v12z"/></svg></button>
+</div>
+<dl class="hero-readings">
+<div><dt>Power</dt><dd id="hero-power">—</dd></div>
+<div><dt>Current</dt><dd id="hero-current">—</dd></div>
+<div><dt>Temperature</dt><dd id="hero-temp">—</dd></div>
+</dl>
 </div>
 </div>
-<a href="#battery" class="card-link text-xs text-accent" aria-label="Open battery details">Battery details ›</a>
-<div class="battery-history">
+<div class="battery-history" id="battery-history" hidden>
 <div class="flex flex-wrap items-center justify-between gap-2">
 <h3 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h3>
 <span class="text-xs text-muted">Recorded level</span>
@@ -45,10 +56,6 @@
 <button type="button" data-period="day" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-2 text-xs">Last 24h</button>
 <button type="button" data-period="unplug" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since unplug</button>
 <button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since charging</button>
-</div>
-<div class="mt-2 flex flex-wrap gap-2" id="chart-modes">
-<button type="button" data-mode="line" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-1 text-xs">Line</button>
-<button type="button" data-mode="bar" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-1 text-xs">Bars</button>
 </div>
 <svg id="chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 140" role="img" aria-label="Battery percentage history"></svg>
 <p id="day-totals" class="text-sm text-slate-300" role="status">Calculating 24h totals</p>
@@ -447,6 +454,10 @@ async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
 document.getElementById('battery-ring').style.setProperty('--level',Math.max(0,Math.min(100,Number(v.percent)||0))+'%');
+document.getElementById('hero-power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
+ ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
+document.getElementById('hero-current').textContent=fmt(v.current_ua,1000,'mA');
+document.getElementById('hero-temp').textContent=fmt(v.temp_deci_c,10,'°C');
 document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Fast charging',Normal:'Normal charging',Slow:'Slow charging','Not charging':'Not charging',Unknown:'Charging speed unknown'};
@@ -536,14 +547,16 @@ document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click'
  });
  draw();
 }));
-document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{
- chartMode=button.dataset.mode;
- document.querySelectorAll('[data-mode]').forEach(b=>{
-  const selected=b.dataset.mode===chartMode;
+document.querySelectorAll('[data-chart-view]').forEach(button=>button.addEventListener('click',()=>{
+ const panel=document.getElementById('battery-history');
+ const same=!panel.hidden&&chartMode===button.dataset.chartView;
+ panel.hidden=same;
+ chartMode=button.dataset.chartView;
+ document.querySelectorAll('[data-chart-view]').forEach(b=>{
+  const selected=!same&&b.dataset.chartView===chartMode;
   b.setAttribute('aria-pressed',String(selected));
-  b.className='rounded-lg px-3 py-1 text-xs '+(selected?'bg-sky-700':'bg-panel-high');
  });
- draw();
+ if(!same)draw();
 }));
 function screenRates(rows,status){
  const states={On:{delta:0,seconds:0},Off:{delta:0,seconds:0},Unknown:{delta:0,seconds:0}};
