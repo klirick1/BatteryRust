@@ -90,7 +90,8 @@
   .power-badge-row + .power-badge-row { @apply mt-2; }
   .power-badge-row .cool { @apply m-0 text-[21px] leading-tight; }
   .power-badge-row .power-badge { @apply m-0 rounded-full bg-panel px-2 py-0.5 text-[11px] font-semibold leading-tight text-accent whitespace-nowrap; }
-  .dashboard-summary .live-plot { @apply w-[calc(100%+1.5rem)] max-w-none -mx-3 mb-[-0.75rem] mt-2; }
+  .dashboard-summary .summary-current, .dashboard-summary .summary-power { @apply flex flex-col; }
+  .dashboard-summary .live-plot { @apply block w-[calc(100%+1.5rem)] max-w-none -mx-3 mb-[-0.75rem] mt-auto shrink-0; height:60px; }
   .dashboard-summary .live-range { @apply block mt-1; }
   .measurement .live-range { @apply mt-1 text-[11px] text-muted; }
   .measurement.dashboard-card .card-link { @apply inset-x-0 top-0 bottom-auto h-[52px]; }

@@ -41,6 +41,7 @@
 <button type="button" data-chart-view="bar" aria-label="Show bar chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9z M10 20V4h4v16z M16 20V8h4v12z"/></svg></button>
 </div>
 <dl class="hero-readings">
+<div><dt>Charging efficiency (est.)</dt><dd id="hero-efficiency">—</dd></div>
 <div><dt>Temperature</dt><dd id="hero-temp">—</dd></div>
 </dl>
 </div>
@@ -90,13 +91,13 @@
 <div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current">
 <div class="power-badge-row"><span>Charging power</span><b class="power-badge" id="dashboard-charger-voltage" aria-label="USB input voltage">—</b></div>
 <div class="power-badge-row"><b class="cool" id="dashboard-charger-power">—</b><b class="power-badge" id="dashboard-charger-current" aria-label="USB input current">—</b></div>
-<p id="dashboard-charger-note" class="text-xs text-muted">USB input · kernel sensor</p>
-<svg id="live-usb-chart" viewBox="0 0 340 60" role="img" aria-label="Recent USB input power" class="live-plot"></svg>
+<p id="dashboard-charger-note" class="text-xs text-muted" hidden></p>
+<svg id="live-usb-chart" viewBox="0 0 340 60" preserveAspectRatio="none" role="img" aria-label="Recent USB input power" class="live-plot"></svg>
 <a href="#charger" class="card-link" aria-label="Open charger information"></a></div>
 <div class="measurement dashboard-card metric-power summary-power">
 <div class="power-badge-row"><span>Battery power</span><b class="power-badge" id="voltage" aria-label="Battery voltage">—</b></div>
 <div class="power-badge-row"><b class="cool" id="power">—</b><b class="power-badge" id="power-battery-current" aria-label="Battery current">—</b></div>
-<svg id="live-chart" viewBox="0 0 340 60" role="img" aria-label="Recent battery power" class="live-plot"></svg>
+<svg id="live-chart" viewBox="0 0 340 60" preserveAspectRatio="none" role="img" aria-label="Recent battery power" class="live-plot"></svg>
 <a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 <div class="dashboard-card summary-session">
 <p class="text-sm text-muted">Current session</p>
@@ -575,6 +576,14 @@ const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
 document.getElementById('battery-ring').style.setProperty('--level',Math.max(0,Math.min(100,Number(v.percent)||0))+'%');
 document.getElementById('hero-temp').textContent=fmt(v.temp_deci_c,10,'°C');
+const batteryWatts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
+ ?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
+const efficiency=v.status==='Charging'&&v.usb_online===true&&Number.isFinite(v.usb_watts)&&v.usb_watts>0
+ ?batteryWatts/v.usb_watts*100:NaN;
+const efficiencyLabel=document.getElementById('hero-efficiency');
+efficiencyLabel.textContent=Number.isFinite(efficiency)&&efficiency>=0&&efficiency<=100
+ ?efficiency.toFixed(0)+'%':'—';
+efficiencyLabel.title='Estimated battery-side power divided by USB input power. Sensor timing and accuracy can affect this value.';
 document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
@@ -587,7 +596,8 @@ const usbOffline=v.usb_online===false;
  document.getElementById('charger-detail-'+key).textContent=label;
 });
 document.getElementById('dashboard-charger-note').textContent=usbOffline?'Not connected · Waiting for charger':
- v.usb_online!==true?'USB status unavailable':Number.isFinite(v.usb_watts)?'USB input · kernel sensor':'USB input sensor unavailable';
+ v.usb_online!==true?'USB status unavailable':Number.isFinite(v.usb_watts)?'':'USB input sensor unavailable';
+document.getElementById('dashboard-charger-note').hidden=v.usb_online===true&&Number.isFinite(v.usb_watts);
 document.getElementById('dashboard-charging-card').classList.toggle('charger-offline',usbOffline);
 [['power',v.charger_max_watts,'W',1],['current',v.charger_max_ma,'mA',0],['voltage',v.charger_max_v,'V',2]].forEach(([key,value,unit,places])=>{
  document.getElementById('charger-limit-'+key).textContent=v.status==='Charging'&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';

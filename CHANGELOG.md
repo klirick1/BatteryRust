@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.24
+
+- Show estimated charging efficiency above temperature in Battery Info.
+- Hide the USB sensor source label when live readings are available.
+- Align both power charts with the bottom edge of their cards.
+
 ## 0.21.23
 
 - Add a live USB power graph to Charging Power.
