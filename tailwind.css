@@ -68,6 +68,10 @@
   .hero-totals > div + div { @apply border-l border-line; }
   .hero-timeline-labels { @apply flex justify-between text-xs text-muted; }
   .detail-estimates > div { @apply text-center; }
+  [data-detail-period][aria-pressed="true"] { @apply bg-selected text-accent; }
+  .detail-status-pill[data-state="Charging"] { background:var(--color-charge); color:var(--color-canvas); }
+  .detail-status-pill svg { fill:currentColor; stroke:none; }
+  .detail-activity-bar { @apply block w-full; height:14px; }
   .detail-estimates > div + div { @apply border-l border-line; }
   .detail-estimates .is-learning { @apply text-muted font-normal; }
   .estimate-info-toggle { @apply text-muted text-lg rounded-full; }

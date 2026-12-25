@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.41
+
+- Align Battery Info chart and activity timelines on a shared time axis.
+- Show synchronized markers when selecting a chart point.
+- Refine charging shading, chart interpolation, period controls and status badge.
+- Show discharge forecasts when sufficient recent samples exist.
+
 ## 0.21.40
 
 - Match charging speed and status badge heights.

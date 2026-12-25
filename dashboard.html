@@ -152,7 +152,7 @@
 <div id="battery-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery Info</h2>
 <section class="rounded-2xl border border-line bg-panel p-4">
-<div class="flex items-center justify-between gap-2"><b id="battery-detail-level" class="text-3xl text-charge">—</b><span id="battery-detail-status" class="status-pill">—</span></div>
+<div class="flex items-center justify-between gap-2"><b id="battery-detail-level" class="text-3xl text-charge">—</b><span class="status-pill detail-status-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></svg><span id="battery-detail-status">—</span></span></div>
 <p id="battery-hour-change" class="mt-1 text-sm text-muted">—</p>
 <div class="mt-3 grid grid-cols-2 gap-2">
 <button type="button" data-detail-period="day" class="rounded-lg bg-panel-high p-2">Last 24h</button>
@@ -1020,7 +1020,7 @@ function remainingEstimate(){
  const estimate=s=>s.seconds>=300&&s.delta>=2?durationText((charging?100-last.pct:last.pct)*s.seconds/s.delta):'Learning';
  on.textContent=estimate(rates.On);off.textContent=estimate(rates.Off);
 }
-let detailPeriod='day',detailView='line';
+let detailPeriod='day',detailView='line',detailSelectedTime=null;
 document.getElementById('estimate-info-toggle').addEventListener('click',e=>{
  const info=document.getElementById('estimate-info');
  info.hidden=!info.hidden;
@@ -1030,7 +1030,7 @@ document.querySelectorAll('[data-detail-view]').forEach(b=>b.addEventListener('c
  detailView=b.dataset.detailView;renderBatteryDetail();
 }));
 document.querySelectorAll('[data-detail-period]').forEach(b=>b.addEventListener('click',()=>{
- detailPeriod=b.dataset.detailPeriod;renderBatteryDetail();
+ detailPeriod=b.dataset.detailPeriod;detailSelectedTime=null;renderBatteryDetail();
 }));
 function renderBatteryDetail(){
  if(document.getElementById('battery-page').hidden)return;
@@ -1038,6 +1038,7 @@ function renderBatteryDetail(){
  const now=Date.now()/1000,last=points[points.length-1];
  if(!last)return;
  put('battery-detail-level',last.pct+'%');put('battery-detail-status',last.status);
+ document.querySelector('.detail-status-pill').dataset.state=last.status;
  put('detail-remaining-label',last.status==='Charging'?'Time to full':last.status==='Full'?'Battery status':'Total left');
  const hour=points.find(p=>p.time>=now-3600);
  const delta=hour&&now-hour.time>=300?last.pct-hour.pct:null;
@@ -1058,7 +1059,22 @@ function renderBatteryDetail(){
  const rows=points.filter(p=>p.time>=start&&p.time<=now),svg=document.getElementById('battery-detail-chart');
  svg.replaceChildren();
  const add=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.appendChild(n);return n;};
- const x=t=>32+(t-start)/Math.max(1,now-start)*322,y=p=>120-p;
+ let forecast=null;
+ if(last.status==='Discharging'&&now-last.time<=180){
+  let first=last;
+  for(let i=points.length-2;i>=0;i--){
+   const p=points[i];
+   if(p.time<now-21600||p.status!=='Discharging'||first.time-p.time>180||p.pct<first.pct)break;
+   first=p;
+  }
+  const drop=first.pct-last.pct,elapsed=last.time-first.time;
+  if(drop>=2&&elapsed>=900&&last.pct>0){
+   const seconds=last.pct*elapsed/drop;
+   forecast={time:now+Math.min(seconds,21600),pct:Math.max(0,last.pct-Math.min(seconds,21600)*drop/elapsed)};
+  }
+ }
+ const end=forecast?forecast.time:now;
+ const x=t=>32+(t-start)/Math.max(1,end-start)*322,y=p=>120-p;
  const defs=add('defs',{}),gradient=document.createElementNS(ns,'linearGradient');
  Object.entries({id:'detail-area',x1:0,y1:0,x2:0,y2:1}).forEach(([k,v])=>gradient.setAttribute(k,v));
  for(const [offset,opacity] of [['0','0.35'],['1','0.02']]){
@@ -1067,17 +1083,34 @@ function renderBatteryDetail(){
   gradient.appendChild(stop);
  }
  defs.appendChild(gradient);
+ const green=document.createElementNS(ns,'linearGradient');
+ Object.entries({id:'detail-charge-area',x1:0,y1:0,x2:0,y2:1}).forEach(([k,v])=>green.setAttribute(k,v));
+ for(const [offset,opacity] of [['0','0.35'],['1','0.02']]){
+  const stop=document.createElementNS(ns,'stop');
+  Object.entries({offset,'stop-color':'#78e7ba','stop-opacity':opacity}).forEach(([k,v])=>stop.setAttribute(k,v));
+  green.appendChild(stop);
+ }
+ defs.appendChild(green);
  for(const p of [0,50,100]){
   add('line',{x1:32,x2:354,y1:y(p),y2:y(p),stroke:'#414c59'});
   add('text',{x:28,y:y(p)+3,'font-size':9,fill:'#b8c5d4','text-anchor':'end'},p+'%');
  }
  if(detailView==='line'){
-  let segment=[];
+  let segment=[],segmentColor='';
   const flush=()=>{
-   if(segment.length>1)add('path',{d:'M '+x(segment[0].time)+' 120 '+segment.map(p=>'L '+x(p.time)+' '+y(p.pct)).join(' ')+' L '+x(segment[segment.length-1].time)+' 120 Z',fill:'url(#detail-area)'});
+   if(segment.length>1)add('path',{d:'M '+x(segment[0].time)+' 120 '+segment.map(p=>'L '+x(p.time)+' '+y(p.pct)).join(' ')+' L '+x(segment[segment.length-1].time)+' 120 Z',fill:segmentColor==='Charging'?'url(#detail-charge-area)':'url(#detail-area)'});
    segment=[];
   };
-  for(const p of rows){if(segment.length&&p.time-segment[segment.length-1].time>180)flush();segment.push(p);}
+  for(const p of rows){
+   const prev=segment[segment.length-1];
+   if(prev&&(p.time-prev.time>180||p.status!==segmentColor)){
+    const contiguous=p.time-prev.time<=180;
+    if(contiguous)segment.push(p);
+    flush();
+    if(contiguous)segment.push(prev);
+   }
+   segmentColor=p.status;segment.push(p);
+  }
   flush();
  }
  rows.forEach((p,i)=>{
@@ -1094,27 +1127,37 @@ function renderBatteryDetail(){
    const prev=rows[i-1];if(!prev||p.time-prev.time>180)return;
    const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
    const commands=paths.get(color)||[];
-   commands.push('M '+x(prev.time)+' '+y(prev.pct)+' L '+x(p.time)+' '+y(p.pct));
+   const x0=x(prev.time),x1=x(p.time),y0=y(prev.pct),y1=y(p.pct),mid=(x0+x1)/2;
+   commands.push('M '+x0+' '+y0+' C '+mid+' '+y0+' '+mid+' '+y1+' '+x1+' '+y1);
    paths.set(color,commands);
   });
   paths.forEach((commands,color)=>add('path',{d:commands.join(' '),fill:'none',stroke:color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));
  }
+ if(forecast&&detailView==='line')add('line',{x1:x(last.time),y1:y(last.pct),x2:x(end),y2:y(forecast.pct),stroke:'#76b7ff','stroke-width':2,'stroke-dasharray':'4 4','stroke-linecap':'round'});
  const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  for(let i=0;i<4;i++){
-  const t=start+(now-start)*i/3;
+  const t=start+(end-start)*i/3;
   add('text',{x:x(t),y:142,'font-size':9,fill:'#b8c5d4','text-anchor':i===0?'start':i===3?'end':'middle'},clock(t));
  }
  svg.onpointerdown=e=>{
-  const box=svg.getBoundingClientRect(),t=start+Math.max(0,Math.min(1,((e.clientX-box.left)/box.width*360-32)/322))*(now-start);
+  const box=svg.getBoundingClientRect(),t=start+Math.max(0,Math.min(1,((e.clientX-box.left)/box.width*360-32)/322))*(end-start);
   const p=rows.reduce((best,p)=>!best||Math.abs(p.time-t)<Math.abs(best.time-t)?p:best,null);
-  if(p)put('battery-detail-selection',new Date(p.time*1000).toLocaleTimeString()+' · '+p.pct+'% · '+p.status);
+  if(p&&t<=now){detailSelectedTime=p.time;renderBatteryDetail();}
  };
+ const selected=rows.find(p=>p.time===detailSelectedTime);
+ if(selected){
+  const sx=x(selected.time),sy=y(selected.pct);
+  add('line',{x1:sx,x2:sx,y1:y(100),y2:y(0),stroke:'#b8c5d4','stroke-width':1});
+  add('circle',{cx:sx,cy:sy,r:4,fill:selected.status==='Charging'?'#91e5bc':'#76b7ff',stroke:'#151719','stroke-width':2});
+  put('battery-detail-selection',new Date(selected.time*1000).toLocaleTimeString()+' · '+selected.pct+'% · '+selected.status);
+ }
  const activity=document.getElementById('battery-detail-activity');activity.replaceChildren();
  for(const [name,color,match] of [['Screen On','#76b7ff',p=>p.screen==='On'],['Screen Off','#94a3b8',p=>p.screen==='Off'],['Charging','#91e5bc',p=>p.status==='Charging']]){
   const title=document.createElement('p');title.className='text-xs text-muted';title.textContent=name;activity.appendChild(title);
-  const bar=document.createElementNS(ns,'svg');bar.setAttribute('viewBox','0 0 360 10');
-  const rect=(x,w,c)=>{const n=document.createElementNS(ns,'rect');Object.entries({x,y:0,width:w,height:10,rx:2,fill:c}).forEach(([k,v])=>n.setAttribute(k,v));bar.appendChild(n);};
-  rect(0,360,'#263447');
+  const bar=document.createElementNS(ns,'svg');bar.setAttribute('viewBox','0 0 360 14');bar.setAttribute('class','detail-activity-bar');
+  bar.setAttribute('preserveAspectRatio','none');
+  const rect=(x,w,c)=>{const n=document.createElementNS(ns,'rect');Object.entries({x,y:0,width:w,height:14,rx:3,fill:c}).forEach(([k,v])=>n.setAttribute(k,v));bar.appendChild(n);};
+  rect(32,322,'#263447');
   const segments=[];
   rows.forEach((p,i)=>{
    const end=Math.min(rows[i+1]?.time??now,p.time+60,now);
@@ -1124,8 +1167,14 @@ function renderBatteryDetail(){
    else segments.push({start:p.time,end});
   });
   for(const s of segments){
-   const scale=360/Math.max(1,now-start);
-   rect((s.start-start)*scale,Math.max(0.5,(s.end-s.start)*scale-1),color);
+   const scale=322/Math.max(1,end-start);
+   const width=(s.end-s.start)*scale;
+   rect(x(s.start),Math.max(width*0.85,width-1),color);
+  }
+  if(selected){
+   const marker=document.createElementNS(ns,'line'),sx=x(selected.time);
+   Object.entries({x1:sx,x2:sx,y1:0,y2:14,stroke:'#fff','stroke-width':1}).forEach(([k,v])=>marker.setAttribute(k,v));
+   bar.appendChild(marker);
   }
   activity.appendChild(bar);
  }
