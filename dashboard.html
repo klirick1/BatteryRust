@@ -184,6 +184,7 @@
 <div class="col-span-2 rounded-xl bg-panel-high p-3 min-[420px]:col-span-1"><p class="text-xs text-muted">Full capacity</p><b id="health-full" class="mt-1 block">—</b></div>
 </div>
 <p id="health-estimate" class="mt-3 text-xs text-muted">Capacity health estimate unavailable</p>
+<p id="health-preferred" class="mt-2 text-sm text-charge"></p>
 <p id="health-design" class="mt-2 text-sm text-muted"></p>
 <div class="mt-4 rounded-xl bg-panel-high p-3">
 <h3 class="text-sm font-semibold">Charging-session estimate</h3>
@@ -447,7 +448,8 @@ async function healthUpdate(){try{
   ?'Full / design capacity: '+h.health_percent.toFixed(1)+'%':'Capacity health estimate unavailable (design capacity missing)';
  document.getElementById('health-design').textContent='Design capacity · '+
   (Number.isFinite(h.design_uah)?(h.design_uah/1000).toFixed(0)+' mAh':'Unavailable');
- const sessionCapacity=Number.isFinite(h.session_capacity_mah)&&h.session_capacity_mah>0&&h.design_uah>0;
+ const sessionCapacity=Number.isFinite(h.session_capacity_mah)&&h.session_capacity_mah>0&&h.design_uah>0
+  &&['Moderate','Higher'].includes(h.session_confidence);
  const capacity=sessionCapacity?h.session_capacity_mah:Number.isFinite(h.full_uah)&&h.full_uah>0?h.full_uah/1000:null;
  const design=Number.isFinite(h.design_uah)&&h.design_uah>0?h.design_uah/1000:null;
  const ratio=capacity!==null&&design!==null?capacity/design*100:null;
@@ -455,9 +457,12 @@ async function healthUpdate(){try{
  document.getElementById('dashboard-health-capacity').textContent=capacity!==null&&design!==null
   ?Math.round(capacity)+' / '+Math.round(design)+' mAh':'Capacity unavailable';
  document.getElementById('health-capacity-fill').style.width=(ratio===null?0:Math.max(0,Math.min(100,ratio)))+'%';
- document.getElementById('dashboard-health-status').textContent=h.health||'Unknown';
- document.getElementById('dashboard-health-source').textContent=sessionCapacity?'Estimated · charging sessions':
-  ratio!==null?'Kernel capacity ratio':'No estimate available';
+ document.getElementById('dashboard-health-status').textContent='System status: '+(h.health||'Unknown');
+ const source=sessionCapacity?'Charging estimate · '+h.session_confidence+' confidence':
+  ratio!==null?'Kernel capacity ratio · session learning':'No estimate available';
+ document.getElementById('dashboard-health-source').textContent=source;
+ document.getElementById('health-preferred').textContent='Dashboard health: '+
+  (ratio!==null?ratio.toFixed(1)+'% · ':'')+source;
  document.getElementById('session-capacity').textContent=Number.isFinite(h.session_capacity_mah)
   ?h.session_capacity_mah+' mAh':'Collecting samples';
  document.getElementById('session-details').textContent=h.session_count+' sessions · '+h.session_coverage+'% total coverage · '+h.session_confidence+' confidence'

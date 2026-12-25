@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.16
+
+- Prefer charging-session health estimates at moderate or higher confidence.
+- Keep kernel capacity as a fallback while learning and show the selected source.
+
 ## 0.21.15
 
 - Add a Battery Health dashboard badge, capacity bar, status and estimate source.

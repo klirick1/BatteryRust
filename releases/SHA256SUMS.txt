@@ -1,1 +1,1 @@
-01342c9f9fbc1eb261053c55528844a5d41d67c0d2b7991dc95da6faf7fae77e  BatteryRust-X00TD-v0.21.15.zip
+572cf8230f1d5364ded8ab0c6be9ef121274778dce306b15ee4b636bd374bde2  BatteryRust-X00TD-v0.21.16.zip
