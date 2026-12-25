@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.34
+
+- Use rounded strokes in the Battery Info detail chart.
+- Color the battery ring blue when discharging.
+- Subdue Learning labels in time estimates.
+
 ## 0.21.33
 
 - Align the battery status badge icon, text and chevron.

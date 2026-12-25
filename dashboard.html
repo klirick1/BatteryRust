@@ -614,6 +614,7 @@ async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
 document.getElementById('battery-ring').style.setProperty('--level',Math.max(0,Math.min(100,Number(v.percent)||0))+'%');
+document.getElementById('battery-ring').classList.toggle('is-discharging',v.status==='Discharging');
 document.getElementById('hero-temp').textContent=fmt(v.temp_deci_c,10,'°C');
 const batteryWatts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
@@ -1038,7 +1039,11 @@ function renderBatteryDetail(){
  const delta=hour&&now-hour.time>=300?last.pct-hour.pct:null;
  put('battery-hour-change',delta===null?'Insufficient data for hourly change':(delta>0?'+':'')+delta+'% in observed last hour');
  for(const [dest,src] of [['detail-remaining','remaining'],['detail-remaining-on','remaining-on'],['detail-remaining-off','remaining-off']])
-  put(dest,document.getElementById(src).textContent);
+  {
+   const value=document.getElementById(src).textContent;
+   put(dest,value);
+   document.getElementById(dest).classList.toggle('is-learning',value==='Learning');
+  }
  let start=now-86400;
  if(detailPeriod==='unplug'){
   const boundary=points.findLast((p,i)=>i>0&&p.status==='Discharging'&&['Charging','Full'].includes(points[i-1].status));
@@ -1077,10 +1082,19 @@ function renderBatteryDetail(){
   if(detailView==='bar'){
    if(i%Math.max(1,Math.floor(rows.length/90))===0)
     add('rect',{x:x(p.time),y:y(p.pct),width:2,height:120-y(p.pct),rx:1,fill:color});
-  }else{
-   add('line',{x1:x(prev.time),y1:y(prev.pct),x2:x(p.time),y2:y(p.pct),stroke:color,'stroke-width':2.5});
   }
  });
+ if(detailView==='line'){
+  const paths=new Map();
+  rows.forEach((p,i)=>{
+   const prev=rows[i-1];if(!prev||p.time-prev.time>180)return;
+   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
+   const commands=paths.get(color)||[];
+   commands.push('M '+x(prev.time)+' '+y(prev.pct)+' L '+x(p.time)+' '+y(p.pct));
+   paths.set(color,commands);
+  });
+  paths.forEach((commands,color)=>add('path',{d:commands.join(' '),fill:'none',stroke:color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));
+ }
  const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  for(let i=0;i<4;i++){
   const t=start+(now-start)*i/3;
