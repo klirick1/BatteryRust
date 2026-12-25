@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.27
+
+- Keep polling until the active version matches the requested update.
+- Refresh after verified activation, with a timeout warning if activation remains unverified.
+
 ## 0.21.26
 
 - Remove duplicate Live USB Input readings from Charger Information.

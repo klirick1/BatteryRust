@@ -333,7 +333,7 @@ window.addEventListener('hashchange',navigate);
 const checkUpdateButton=document.getElementById('check-update');
 const installUpdateButton=document.getElementById('install-update');
 const updateMessage=document.getElementById('update-message');
-let updateAvailable=false,updateBusy=false,updatePoll=null,expectedVersion=null;
+let updateAvailable=false,updateBusy=false,updatePoll=null,expectedVersion=null,updateStartedAt=0,pollInFlight=false;
 async function loadLocalVersion(){
  const label=document.getElementById('update-version');
  try{
@@ -365,11 +365,14 @@ async function checkWebUpdate(){
  finally{checkUpdateButton.disabled=false;installUpdateButton.disabled=!updateAvailable;}
 }
 async function pollWebUpdate(){
+ if(pollInFlight)return;
+ pollInFlight=true;
  try{
-  const r=await fetch('/web-update-status',{cache:'no-store'}),v=await r.json();
+  const r=await fetch('/web-update-status',{cache:'no-store'});if(!r.ok)throw Error();
+  const v=await r.json();
   updateMessage.textContent=v.status;
   if(v.status.startsWith('Installed')){
-   const local=await fetch('/web-update-version',{cache:'no-store'}).then(r=>r.json());
+   const local=await fetch('/web-update-version',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json()});
    if(expectedVersion&&local.version===expectedVersion){
     clearInterval(updatePoll);updateBusy=false;updateAvailable=false;
     document.getElementById('update-version').textContent='Installed: '+local.version;
@@ -378,13 +381,21 @@ async function pollWebUpdate(){
     setTimeout(()=>location.reload(),2000);return;
    }
    updateMessage.textContent='Installed through Magisk · Activation pending or reboot required';
+   return;
   }
-  if(/^(Installed|Update failed|No newer)/.test(v.status)){
+  if(/^(Update failed|No newer)/.test(v.status)){
    clearInterval(updatePoll);updateBusy=false;checkUpdateButton.disabled=false;
-   if(v.status.startsWith('Installed')){updateAvailable=false;setTimeout(checkWebUpdate,5000);}
-   else installUpdateButton.disabled=!updateAvailable;
+   installUpdateButton.disabled=!updateAvailable;
   }
  }catch(e){updateMessage.textContent='Update running or service restarting…';}
+ finally{
+  pollInFlight=false;
+  if(updateBusy&&Date.now()-updateStartedAt>180000){
+   clearInterval(updatePoll);updateBusy=false;updateAvailable=false;
+   checkUpdateButton.disabled=false;installUpdateButton.disabled=true;
+   updateMessage.textContent='Activation not verified. Check the installed version or reboot if Magisk requires it.';
+  }
+ }
 }
 checkUpdateButton.addEventListener('click',checkWebUpdate);
 installUpdateButton.addEventListener('click',async()=>{
@@ -394,6 +405,7 @@ installUpdateButton.addEventListener('click',async()=>{
   const r=await fetch('/web-update',{method:'POST',body:new URLSearchParams({install:'1'})});
   if(!r.ok||!(await r.json()).started)throw Error();
   updateMessage.textContent='Starting update…';
+  updateStartedAt=Date.now();
   updatePoll=setInterval(pollWebUpdate,3000);
  }catch(e){updateBusy=false;checkUpdateButton.disabled=false;installUpdateButton.disabled=!updateAvailable;updateMessage.textContent='Unable to start update.';}
 });
