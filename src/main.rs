@@ -252,7 +252,14 @@ fn android_speed_from_dump(text: &str) -> Option<&'static str> {
     })
 }
 
-fn start_android_speed_reader() -> std::sync::Arc<std::sync::Mutex<Option<(&'static str, Instant)>>> {
+fn android_watts_from_dump(text: &str) -> Option<f64> {
+    text.lines().find_map(|line| {
+        let value = line.trim().strip_prefix("mChargingWattage:")?.trim().parse::<u64>().ok()?;
+        (value > 0 && value <= 100_000_000).then_some(value as f64 / 1_000_000.0)
+    })
+}
+
+fn start_android_speed_reader() -> std::sync::Arc<std::sync::Mutex<Option<(&'static str, Option<f64>, Instant)>>> {
     use std::sync::{Arc, Mutex};
     let cache = Arc::new(Mutex::new(None));
     let reader = Arc::clone(&cache);
@@ -262,9 +269,12 @@ fn start_android_speed_reader() -> std::sync::Arc<std::sync::Mutex<Option<(&'sta
                 .args(["activity", "service", "com.android.systemui/.SystemUIService"])
                 .stdin(Stdio::null()).stderr(Stdio::null()).output().ok()
                 .filter(|out| out.status.success())
-                .and_then(|out| android_speed_from_dump(&String::from_utf8_lossy(&out.stdout)))
+                .and_then(|out| {
+                    let text = String::from_utf8_lossy(&out.stdout);
+                    android_speed_from_dump(&text).map(|speed| (speed, android_watts_from_dump(&text)))
+                })
         } else { None };
-        *reader.lock().unwrap() = speed.map(|s| (s, Instant::now()));
+        *reader.lock().unwrap() = speed.map(|(s, watts)| (s, watts, Instant::now()));
         thread::sleep(Duration::from_secs(60));
     });
     cache
@@ -625,9 +635,12 @@ fn run() {
         let voltage = number("voltage_now");
         let status = sensor("status");
         let (estimated_speed, speed_watts) = charging_speed.update(&status, current, voltage);
-        let system_speed = android_speed.lock().unwrap().as_ref()
-            .filter(|(_, at)| status == "Charging" && at.elapsed() < Duration::from_secs(90))
-            .map(|(speed, _)| *speed);
+        let system_reading = android_speed.lock().unwrap().as_ref()
+            .filter(|(_, _, at)| status == "Charging" && at.elapsed() < Duration::from_secs(90))
+            .map(|(speed, watts, _)| (*speed, *watts));
+        let system_speed = system_reading.map(|(speed, _)| speed);
+        let charger_watts = system_reading.and_then(|(_, watts)| watts)
+            .map_or_else(|| "null".to_owned(), |w| format!("{w:.2}"));
         let speed = system_speed.unwrap_or(estimated_speed);
         let speed_source = if system_speed.is_some() { "Android" } else { "Estimated" };
         let phase = charging_phase(&sensor("charge_type"));
@@ -647,7 +660,7 @@ fn run() {
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
         }
-        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"charging_speed_watts\":{speed_watts},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
+        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"charging_speed_watts\":{speed_watts},\"charger_max_watts\":{charger_watts},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
             opt(pct), opt(temp), opt(current), opt(voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
         if tick % 15 == 0 || (!previous_status.is_empty() && previous_status != status) {
@@ -774,6 +787,8 @@ mod tests {
     #[test]
     fn parses_android_charging_speed() {
         use super::android_speed_from_dump;
+        assert_eq!(super::android_watts_from_dump("mChargingWattage: 8625000"), Some(8.625));
+        assert_eq!(super::android_watts_from_dump("mChargingWattage: -1"), None);
         assert_eq!(android_speed_from_dump("  mChargingSpeed: 2\n"), Some("Fast"));
         assert_eq!(android_speed_from_dump("mChargingSpeed: 1"), Some("Normal"));
         assert_eq!(android_speed_from_dump("mChargingSpeed: 0"), Some("Slow"));

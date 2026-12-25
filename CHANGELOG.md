@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.18
+
+- Show Android charging labels in Battery Info.
+- Display reported maximum charger power and average battery power in Current Session.
+- Hide charger information while discharging.
+
 ## 0.21.17
 
 - Prefer Android SystemUI charging speed, refreshed every 60 seconds.

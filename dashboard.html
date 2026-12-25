@@ -105,6 +105,9 @@
 <p id="session-duration" class="text-sm font-semibold">—</p>
 <b id="session-rate" class="text-sm text-accent">—</b>
 <div class="session-divider"></div>
+<div id="session-charger-info" hidden>
+<div class="session-screen-row"><span>Charger power (max)</span><b id="session-charger-max">—</b></div>
+</div>
 <div class="session-screen-bar" id="session-screen-bar" role="img" aria-label="Screen time unavailable">
 <i id="session-bar-on"></i><i id="session-bar-off"></i><i id="session-bar-unknown"></i>
 </div>
@@ -121,6 +124,11 @@
 </div>
 <div id="session-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Current session</h2>
+<section id="session-charger-detail" class="rounded-2xl border border-line bg-panel p-4" hidden>
+<div class="measurement"><span>Charger power (max, Android)</span><b id="detail-charger-max">—</b></div>
+<div class="measurement"><span>Average battery power (session)</span><b id="session-average-power">—</b></div>
+<p class="mt-2 text-xs text-muted">Reported charger limit. Actual battery power may differ.</p>
+</section>
 <section class="rounded-2xl border border-line bg-panel p-4">
 <div class="measurements">
 <div class="measurement"><span>Observed duration</span><b id="session-time">—</b></div>
@@ -145,15 +153,15 @@
 <div class="measurements">
 <div class="measurement"><span>Battery level</span><b id="detail-level">—</b></div>
 <div class="measurement"><span>Status</span><b id="detail-status">—</b></div>
-<div class="measurement"><span>Charging speed (est.)</span><b id="detail-speed">—</b></div>
-<div class="measurement"><span>Average charging power</span><b id="detail-watts">—</b></div>
+<div class="measurement"><span>Charging speed</span><b id="detail-speed">—</b></div>
+<div class="measurement"><span>Average battery power</span><b id="detail-watts">—</b></div>
 <div class="measurement"><span>Kernel phase</span><b id="charging-phase">—</b></div>
 <div class="measurement"><span>Battery power</span><b id="detail-power">—</b></div>
 <div class="measurement"><span>Battery current</span><b id="detail-current">—</b></div>
 <div class="measurement"><span>Battery voltage</span><b id="detail-voltage">—</b></div>
 <div class="measurement"><span>Temperature</span><b id="detail-temp">—</b></div>
 </div>
-<p class="mt-3 text-xs text-muted">Speed uses up to 10 battery-side power samples. The kernel phase describes the reported charging state. USB input power may differ.</p>
+<p class="mt-3 text-xs text-muted">Speed follows Android when available, with battery power as a fallback. The kernel phase describes the reported charging state. USB input power may differ.</p>
 </section>
 <a href="#history" class="card-link">View battery history →</a>
 <a href="#dashboard" class="card-link">Back to dashboard</a>
@@ -474,6 +482,7 @@ async function healthUpdate(){try{
   ?'Charge counter cross-check · '+h.counter_capacity_mah+' mAh (within 20% of integrated current)'
   :'Charge counter cross-check unavailable or inconsistent.';
  const live=h.live_session;
+ document.getElementById('session-average-power').textContent=live&&Number.isFinite(live.average_watts)?live.average_watts.toFixed(1)+' W':'—';
  document.getElementById('live-session-stats').textContent=live
   ?'Current session · '+Math.floor(live.seconds/60)+' min · '+live.charge_mah+' mAh · average '+(Number.isFinite(live.average_watts)?live.average_watts+' W':'—')+' · peak '+(Number.isFinite(live.peak_watts)?live.peak_watts+' W':'—')+' · max '+(Number.isFinite(live.peak_temp_deci_c)?(live.peak_temp_deci_c/10).toFixed(1)+' °C':'—')
    +(live.bands||[]).map(b=>' · '+b.start+'–'+(b.start+10)+'%: '+b.rate_per_hour+'%/h').join('')
@@ -551,8 +560,11 @@ document.getElementById('battery-ring').style.setProperty('--level',Math.max(0,M
 document.getElementById('hero-temp').textContent=fmt(v.temp_deci_c,10,'°C');
 document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
-const labels={Fast:'Fast charging',Normal:'Normal charging',Slow:'Slow charging','Not charging':'Not charging',Unknown:'Charging speed unknown'};
-speed.textContent=(labels[v.charging_speed]||'Charging speed unknown')+(v.status==='Charging'&&Number.isFinite(v.charging_speed_watts)?' · '+v.charging_speed_watts.toFixed(1)+' W est.':'');
+const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
+speed.textContent=labels[v.charging_speed]||'Charging speed unknown';
+const showCharger=v.status==='Charging'&&Number.isFinite(v.charger_max_watts);
+['session-charger-info','session-charger-detail'].forEach(id=>document.getElementById(id).hidden=!showCharger);
+['session-charger-max','detail-charger-max'].forEach(id=>document.getElementById(id).textContent=showCharger?v.charger_max_watts.toFixed(1)+' W':'—');
 speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
 speed.title=v.charging_speed_source==='Android'?'Charging speed reported by Android. Watts are estimated battery-side power.':'Speed estimated from battery-side power. Charger input power may differ.';
 const phase=document.getElementById('charging-phase');
