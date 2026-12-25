@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.28
+
+- Add a dedicated Battery Info detail page with interactive history and activity timelines.
+- Show remaining time estimates and observed hourly battery change.
+- Place 24-hour used and charged totals below the dashboard chart.
+- Add charging speed badges and simplify the disconnected label.
+
 ## 0.21.27
 
 - Keep polling until the active version matches the requested update.

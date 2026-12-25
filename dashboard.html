@@ -25,17 +25,20 @@
 <section class="battery-hero border p-4" aria-label="Battery information">
 <div class="flex items-center justify-between gap-2">
 <h2 class="text-base font-semibold">Battery info</h2>
+<div class="flex flex-wrap items-center gap-2">
+<span id="charger-speed-badge" class="status-pill" hidden>—</span>
 <a href="#battery" class="status-pill" aria-label="Open battery details">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v2h3v16H6V5h3z M9 8h6v10H9z"/></svg>
 <span id="status">Connecting…</span><span aria-hidden="true">›</span>
 </a>
+</div>
 </div>
 <div class="battery-hero-body">
 <div class="battery-ring" id="battery-ring">
 <strong class="text-4xl text-charge sm:text-5xl" id="pct">—</strong>
 </div>
 <div class="battery-hero-side">
-<p id="charging-speed" class="mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs text-muted" aria-live="polite">—</p>
+<p id="charging-speed" class="sr-only" aria-live="polite">—</p>
 <div class="hero-chart-controls" aria-label="Battery chart display">
 <button type="button" data-chart-view="line" aria-label="Show line chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-7 4 4 8-10"/></svg></button>
 <button type="button" data-chart-view="bar" aria-label="Show bar chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9z M10 20V4h4v16z M16 20V8h4v12z"/></svg></button>
@@ -46,7 +49,7 @@
 </dl>
 </div>
 </div>
-<div class="battery-history" id="battery-history" hidden>
+<div class="battery-history" id="battery-history">
 <div class="flex flex-wrap items-center justify-between gap-2">
 <h3 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h3>
 <span class="text-xs text-muted">Recorded level</span>
@@ -57,7 +60,12 @@
 <button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since charging</button>
 </div>
 <svg id="chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 140" role="img" aria-label="Battery percentage history"></svg>
-<p id="day-totals" class="text-sm text-slate-300" role="status">Calculating 24h totals</p>
+<div class="mt-3 grid grid-cols-2 gap-3">
+<div><p class="text-xs text-muted">Used · 24h</p><b id="hero-used" class="text-xl text-accent">—</b></div>
+<div><p class="text-xs text-muted">Charged · 24h</p><b id="hero-charged" class="text-xl text-charge">—</b></div>
+</div>
+<svg id="hero-status-timeline" class="mt-2 block w-full" viewBox="0 0 360 14" role="img" aria-label="Charging and discharging timeline over 24 hours"></svg>
+<p id="day-totals" class="text-sm text-slate-300" role="status" hidden></p>
 <p id="forecast-note" class="text-xs text-muted"></p>
 <div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
 <div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
@@ -144,7 +152,30 @@
 </section>
 </div>
 <div id="battery-page" class="space-y-4" hidden>
-<h2 class="text-2xl font-semibold">Battery details</h2>
+<h2 class="text-2xl font-semibold">Battery Info</h2>
+<section class="rounded-2xl border border-line bg-panel p-4">
+<div class="flex items-center justify-between gap-2"><b id="battery-detail-level" class="text-3xl text-charge">—</b><span id="battery-detail-status" class="status-pill">—</span></div>
+<p id="battery-hour-change" class="mt-1 text-sm text-muted">—</p>
+<div class="mt-3 grid grid-cols-2 gap-2">
+<button type="button" data-detail-period="day" class="rounded-lg bg-panel-high p-2">Last 24h</button>
+<button type="button" data-detail-period="unplug" class="rounded-lg bg-panel-high p-2">Since unplug</button>
+</div>
+</section>
+<section class="rounded-2xl border border-line bg-panel p-4">
+<h3 class="text-lg font-semibold">Estimated remaining time</h3>
+<div class="mt-2 grid grid-cols-3 gap-2">
+<div><p class="text-xs text-muted">Total left</p><b id="detail-remaining">—</b></div>
+<div><p class="text-xs text-muted">Screen on</p><b id="detail-remaining-on">—</b></div>
+<div><p class="text-xs text-muted">Screen off</p><b id="detail-remaining-off">—</b></div>
+</div>
+</section>
+<section class="rounded-2xl border border-line bg-panel p-4">
+<h3 class="text-lg font-semibold">Battery level history</h3>
+<svg id="battery-detail-chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 150" role="img" aria-label="Battery level history"></svg>
+<p id="battery-detail-selection" class="chart-readout" role="status"></p>
+<div id="battery-detail-activity" class="mt-3 space-y-2"></div>
+<p class="mt-2 text-xs text-muted">Screen and charging activity use recorded samples. Deep sleep and awake data are unavailable.</p>
+</section>
 <section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="mb-3 text-lg font-semibold">Current readings</h3>
 <div class="measurements">
@@ -328,6 +359,7 @@ function navigate(){
  });
  window.scrollTo(0,0);
  if(page==='metric')renderMetric();
+ if(page==='battery')renderBatteryDetail();
 }
 window.addEventListener('hashchange',navigate);
 const checkUpdateButton=document.getElementById('check-update');
@@ -605,13 +637,17 @@ document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.textContent=labels[v.charging_speed]||'Charging speed unknown';
+const chargerBadge=document.getElementById('charger-speed-badge');
+chargerBadge.hidden=v.status!=='Charging'||!['Fast','Normal','Slow'].includes(v.charging_speed);
+chargerBadge.textContent={Fast:'Fast',Normal:'Normal',Slow:'Slow'}[v.charging_speed]||'';
+chargerBadge.title=v.charging_speed_source==='Android'?'Android charging speed':'Estimated charging speed';
 const usbOffline=v.usb_online===false;
 [['power',v.usb_watts,'W',1],['current',Number.isFinite(v.usb_current_ua)?v.usb_current_ua/1000:NaN,'mA',0],['voltage',Number.isFinite(v.usb_voltage_uv)?v.usb_voltage_uv/1e6:NaN,'V',2]].forEach(([key,value,unit,places])=>{
  const label=usbOffline&&key==='power'?'0 W':v.usb_online===true&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
  const card=document.getElementById('dashboard-charger-'+(key==='max'?'power':key));
  if(card)card.textContent=label;
 });
-document.getElementById('dashboard-charger-note').textContent=usbOffline?'Not connected · Waiting for charger':
+document.getElementById('dashboard-charger-note').textContent=usbOffline?'Charger disconnected':
  v.usb_online!==true?'USB status unavailable':Number.isFinite(v.usb_watts)?'':'USB input sensor unavailable';
 document.getElementById('dashboard-charger-note').hidden=v.usb_online===true&&Number.isFinite(v.usb_watts);
 document.getElementById('dashboard-charging-card').classList.toggle('charger-offline',usbOffline);
@@ -783,6 +819,22 @@ function activityTimeline(rows){
   row.appendChild(bar);container.appendChild(row);
  }
 }
+function heroTimeline(rows,now){
+ const svg=document.getElementById('hero-status-timeline'),start=now-86400;
+ svg.replaceChildren();
+ const rect=(x,width,fill)=>{
+  const n=document.createElementNS(ns,'rect');
+  Object.entries({x,y:1,width,height:12,rx:3,fill}).forEach(([k,v])=>n.setAttribute(k,v));
+  svg.appendChild(n);
+ };
+ rect(0,360,'#263447');
+ rows.forEach((p,i)=>{
+  const from=Math.max(start,p.time),until=Math.min(now,rows[i+1]?.time??p.time+60,p.time+180);
+  if(until<=from)return;
+  const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
+  rect((from-start)/240,(until-from)/240,color);
+ });
+}
 function el(name,attrs,text){
  const node=document.createElementNS(ns,name);
  Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
@@ -844,6 +896,10 @@ function draw(){
  el('text',{x:346,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(plotEnd));
  if(forecast)el('text',{x:x(end)-2,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(end));
  const totals=dayTotals(rows);
+ const daily=dayTotals(points.filter(p=>p.time>=now-86400&&p.time<=now));
+ heroTimeline(points,now);
+ document.getElementById('hero-used').textContent='−'+daily.used+'%';
+ document.getElementById('hero-charged').textContent='+'+daily.charged+'%';
  document.getElementById('day-totals').textContent='Charged +'+totals.charged+'% · Used −'+totals.used+'% (observed)';
  document.getElementById('forecast-note').textContent='';
  if(chartMode==='bar'){
@@ -949,6 +1005,54 @@ function remainingEstimate(){
  const rates=screenRates(recent.filter(p=>p.time>=start.time&&p.time<=last.time),last.status);
  const estimate=s=>s.seconds>=300&&s.delta>=2?durationText((charging?100-last.pct:last.pct)*s.seconds/s.delta):'Learning';
  on.textContent=estimate(rates.On);off.textContent=estimate(rates.Off);
+}
+let detailPeriod='day';
+document.querySelectorAll('[data-detail-period]').forEach(b=>b.addEventListener('click',()=>{
+ detailPeriod=b.dataset.detailPeriod;renderBatteryDetail();
+}));
+function renderBatteryDetail(){
+ if(document.getElementById('battery-page').hidden)return;
+ const put=(id,value)=>document.getElementById(id).textContent=value;
+ const now=Date.now()/1000,last=points[points.length-1];
+ if(!last)return;
+ put('battery-detail-level',last.pct+'%');put('battery-detail-status',last.status);
+ const hour=points.find(p=>p.time>=now-3600);
+ const delta=hour&&now-hour.time>=300?last.pct-hour.pct:null;
+ put('battery-hour-change',delta===null?'Insufficient data for hourly change':(delta>0?'+':'')+delta+'% in observed last hour');
+ for(const [dest,src] of [['detail-remaining','remaining'],['detail-remaining-on','remaining-on'],['detail-remaining-off','remaining-off']])
+  put(dest,document.getElementById(src).textContent);
+ let start=now-86400;
+ if(detailPeriod==='unplug'){
+  const boundary=points.findLast((p,i)=>i>0&&p.status==='Discharging'&&['Charging','Full'].includes(points[i-1].status));
+  if(boundary)start=boundary.time;
+ }
+ document.querySelectorAll('[data-detail-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.detailPeriod===detailPeriod)));
+ const rows=points.filter(p=>p.time>=start&&p.time<=now),svg=document.getElementById('battery-detail-chart');
+ svg.replaceChildren();
+ const add=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.appendChild(n);return n;};
+ const x=t=>32+(t-start)/Math.max(1,now-start)*322,y=p=>120-p;
+ for(const p of [0,50,100]){
+  add('line',{x1:32,x2:354,y1:y(p),y2:y(p),stroke:'#414c59'});
+  add('text',{x:28,y:y(p)+3,'font-size':9,fill:'#b8c5d4','text-anchor':'end'},p+'%');
+ }
+ rows.forEach((p,i)=>{
+  const prev=rows[i-1];if(!prev||p.time-prev.time>180)return;
+  add('line',{x1:x(prev.time),y1:y(prev.pct),x2:x(p.time),y2:y(p.pct),stroke:p.status==='Charging'?'#91e5bc':'#76b7ff','stroke-width':2.5});
+ });
+ svg.onpointerdown=e=>{
+  const box=svg.getBoundingClientRect(),t=start+Math.max(0,Math.min(1,((e.clientX-box.left)/box.width*360-32)/322))*(now-start);
+  const p=rows.reduce((best,p)=>!best||Math.abs(p.time-t)<Math.abs(best.time-t)?p:best,null);
+  if(p)put('battery-detail-selection',new Date(p.time*1000).toLocaleTimeString()+' · '+p.pct+'% · '+p.status);
+ };
+ const activity=document.getElementById('battery-detail-activity');activity.replaceChildren();
+ for(const [name,color,match] of [['Screen On','#76b7ff',p=>p.screen==='On'],['Screen Off','#94a3b8',p=>p.screen==='Off'],['Charging','#91e5bc',p=>p.status==='Charging']]){
+  const title=document.createElement('p');title.className='text-xs text-muted';title.textContent=name;activity.appendChild(title);
+  const bar=document.createElementNS(ns,'svg');bar.setAttribute('viewBox','0 0 360 10');
+  const rect=(x,w,c)=>{const n=document.createElementNS(ns,'rect');Object.entries({x,y:0,width:w,height:10,rx:2,fill:c}).forEach(([k,v])=>n.setAttribute(k,v));bar.appendChild(n);};
+  rect(0,360,'#263447');
+  rows.forEach((p,i)=>{const end=Math.min(rows[i+1]?.time??now,p.time+60,now);if(match(p)&&end>p.time)rect((p.time-start)/Math.max(1,now-start)*360,(end-p.time)/Math.max(1,now-start)*360,color);});
+  activity.appendChild(bar);
+ }
 }
 const durationText=s=>{
  if(!Number.isFinite(s)||s<0)return '—';
@@ -1217,6 +1321,7 @@ async function historyLoad(){try{
  updateHistoryAge();
  const all=points;
  historyList();remainingEstimate();sessionSummary();
+ renderBatteryDetail();
  if(!document.getElementById('metric-page').hidden)renderMetric();
  draw();
 }catch(e){document.getElementById('history-updated').textContent='History update failed';document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}

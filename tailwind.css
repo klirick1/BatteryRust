@@ -32,6 +32,7 @@
   .battery-hero { @apply rounded-panel border-line; }
   .status-pill { @apply inline-flex items-center gap-2 rounded-full bg-panel-high px-3 py-1 text-sm text-muted no-underline; }
   .status-pill svg { @apply size-4 fill-none stroke-current; stroke-width:1.5; }
+  .status-pill[hidden], .battery-history[hidden] { display:none; }
   .hero-chart-controls { @apply mt-3 flex gap-2; }
   .hero-chart-controls button { @apply grid size-10 place-items-center rounded-full bg-panel-high text-accent; }
   .hero-chart-controls button[aria-pressed="true"] { @apply bg-selected; }
