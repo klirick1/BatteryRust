@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.52
+
+- Load Battery Health automatically on the dashboard and refresh it every 60 seconds.
+
 ## 0.21.51
 
 - Use empty future space on the Battery Info timeline and align the Now label with the end of observed history.

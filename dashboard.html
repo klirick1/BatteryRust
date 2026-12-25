@@ -1394,7 +1394,7 @@ function pollVisible(force=false){
   run('session',30000,sessionSummary);
  }
  if(page==='session')run('session',30000,sessionSummary);
- if(page==='health')run('health',60000,healthUpdate);
+ if(page==='dashboard'||page==='health')run('health',60000,healthUpdate);
  if(page==='history')run('history-groups',30000,historyGroupsUpdate);
  if(page==='metric'){
   run('metric-stats',30000,metricStatsUpdate);
