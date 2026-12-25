@@ -47,13 +47,15 @@
   .hero-readings div { @apply flex flex-wrap items-baseline justify-between gap-x-2; }
   .hero-readings dt { @apply text-xs text-muted; }
   .hero-readings dd { @apply text-sm font-semibold text-accent; }
-  .dashboard-summary { @apply grid grid-cols-2 gap-3 bg-transparent; grid-template-areas:"remaining session" "health session"; }
+  .dashboard-summary { @apply grid grid-cols-2 gap-3 bg-transparent; grid-template-areas:"remaining health" "current power" "session session"; }
   .dashboard-summary .dashboard-card { @apply min-w-0 border border-line p-3; }
   .summary-remaining { grid-area:remaining; }
   .summary-health { grid-area:health; }
   .summary-session { grid-area:session; }
-  .summary-remaining .measurements { @apply grid-cols-1 gap-1; }
-  .summary-remaining .measurement { @apply p-2; }
+  .summary-current { grid-area:current; }
+  .summary-power { grid-area:power; }
+  .dashboard-summary .summary-remaining .measurements { @apply grid-cols-1 gap-1; }
+  .dashboard-summary .summary-remaining .measurement { @apply p-2; }
   .dashboard-card .card-link { @apply absolute inset-0 m-0 rounded-card; }
   .measurements { @apply grid grid-cols-2 gap-2; }
   .measurement { @apply min-w-0 border border-line rounded-card bg-panel-high p-3; }

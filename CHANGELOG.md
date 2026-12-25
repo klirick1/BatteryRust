@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.8
+
+- Show voltage and temperature in Battery Info.
+- Place Electric Current and Battery Power cards above Current Session.
+- Align remaining time and battery health, and show the session percentage change.
+
 ## 0.21.7
 
 - Make Battery Info compact with a status icon and a link to battery details.
