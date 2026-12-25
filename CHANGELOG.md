@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.9
+
+- Remove the separate Live measurements section.
+- Arrange remaining time and health on the left, with current, power and session on the right.
+
 ## 0.21.8
 
 - Show voltage and temperature in Battery Info.
