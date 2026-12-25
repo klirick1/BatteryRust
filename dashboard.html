@@ -87,13 +87,15 @@
 <p id="dashboard-health-source" class="health-source">No estimate available</p>
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
-<div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current"><span>Charging power</span><b class="cool" id="dashboard-charger-power">—</b>
+<div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current">
+<div class="power-badge-row"><span>Charging power</span><b class="power-badge" id="dashboard-charger-voltage" aria-label="USB input voltage">—</b></div>
+<div class="power-badge-row"><b class="cool" id="dashboard-charger-power">—</b><b class="power-badge" id="dashboard-charger-current" aria-label="USB input current">—</b></div>
 <p id="dashboard-charger-note" class="text-xs text-muted">USB input · kernel sensor</p>
+<svg id="live-usb-chart" viewBox="0 0 340 60" role="img" aria-label="Recent USB input power" class="live-plot"></svg>
 <a href="#charger" class="card-link" aria-label="Open charger information"></a></div>
-<div class="measurement dashboard-card metric-power summary-power"><span>Battery power</span><b class="cool" id="power">—</b>
-<div class="session-screen-row"><span>Battery current</span><b id="power-battery-current">—</b></div>
-<div class="session-screen-row"><span>Battery voltage</span><b id="voltage">—</b></div>
-<span id="live-power-range" class="live-range"></span>
+<div class="measurement dashboard-card metric-power summary-power">
+<div class="power-badge-row"><span>Battery power</span><b class="power-badge" id="voltage" aria-label="Battery voltage">—</b></div>
+<div class="power-badge-row"><b class="cool" id="power">—</b><b class="power-badge" id="power-battery-current" aria-label="Battery current">—</b></div>
 <svg id="live-chart" viewBox="0 0 340 60" role="img" aria-label="Recent battery power" class="live-plot"></svg>
 <a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 <div class="dashboard-card summary-session">
@@ -608,18 +610,19 @@ document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
 const watts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
-drawLive('live-chart','live-power-range',watts,'W','var(--color-charge)');
+drawLive('live-chart',null,watts,'W','var(--color-charge)');
+drawLive('live-usb-chart',null,v.usb_online===false?0:v.usb_online===true&&Number.isFinite(v.usb_watts)?v.usb_watts:NaN,'W','var(--color-current)');
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
-const liveMetrics={'live-chart':[],'live-current':[]};
+const liveMetrics={'live-chart':[],'live-usb-chart':[],'live-current':[]};
 const liveSelections={};
 function drawLive(id,rangeId,value,unit,color){
  const chart=document.getElementById(id),label=document.getElementById(rangeId),samples=liveMetrics[id];
  chart.replaceChildren();
  chart.onpointerdown=null;chart.onpointermove=null;
- if(!Number.isFinite(value)){label.textContent='· Unavailable';return;}
+ if(!Number.isFinite(value)){if(label)label.textContent='· Unavailable';return;}
  samples.push({value,time:Date.now()});if(samples.length>60)samples.shift();
  const values=samples.map(s=>s.value),lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
- label.textContent='· '+lo.toFixed(1)+'–'+hi.toFixed(1)+' '+unit;
+ if(label)label.textContent='· '+lo.toFixed(1)+'–'+hi.toFixed(1)+' '+unit;
  const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);return n;};
  const y=v=>span===0?32:51-(v-lo)/span*42;
  const x=i=>samples.length===1?340:i/(samples.length-1)*340;

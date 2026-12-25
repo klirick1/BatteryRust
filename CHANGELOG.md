@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.23
+
+- Add a live USB power graph to Charging Power.
+- Show USB current and voltage as compact badges matching Battery Power.
+
 ## 0.21.22
 
 - Keep Charging Power visible when USB is disconnected, with an offline indicator.
