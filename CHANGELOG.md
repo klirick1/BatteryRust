@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.32
+
+- Remove the redundant Battery details link; the status badge still opens the detail page.
+- Remove Current readings from Battery Info details.
+
 ## 0.21.31
 
 - Keep efficiency and temperature in Battery Info.
