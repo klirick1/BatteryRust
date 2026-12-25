@@ -51,7 +51,7 @@
 <div><p class="text-xs text-muted">Charged · 24h</p><b id="hero-charged" class="text-xl text-charge">—</b></div>
 </div>
 <svg id="hero-status-timeline" class="mt-2 block w-full" viewBox="0 0 360 14" role="img" aria-label="Charging and discharging timeline over 24 hours"></svg>
-<div class="hero-timeline-labels"><span id="hero-day-start">—</span><span>Last 24h</span><span>Now</span></div>
+<div class="hero-timeline-labels"><span id="hero-day-start">—</span><span>Last 24h</span><span id="hero-timeline-end">Now</span></div>
 <div class="hero-legend"><span><i class="discharge-dot"></i>Discharging</span><span><i class="charge-dot"></i>Charging</span><span><i class="unknown-dot"></i>Full / Other</span></div>
 <dl class="hero-readings">
 <div><dt>Charging efficiency (est.)</dt><dd id="hero-efficiency">—</dd></div>
@@ -765,6 +765,8 @@ function activityTimeline(rows){
 }
 function heroTimeline(rows,now){
  const svg=document.getElementById('hero-status-timeline'),start=now-86400;
+ const forecast=batteryForecast(rows,now), historyWidth=forecast?270:360, scale=historyWidth/86400;
+ document.getElementById('hero-timeline-end').textContent=forecast?'Now · Forecast →':'Now';
  document.getElementById('hero-day-start').textContent=new Date(start*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  svg.replaceChildren();
  const rect=(x,width,fill)=>{
@@ -782,10 +784,15 @@ function heroTimeline(rows,now){
   else segments.push({from,end:until,color});
  });
  segments.forEach(s=>{
-  const width=(s.end-s.from)/240;
+  const width=(s.end-s.from)*scale;
   if(width<=0)return;
-  rect((s.from-start)/240,Math.max(width*0.8,width-Math.min(1.5,width*0.2)),s.color);
+  rect((s.from-start)*scale,Math.max(width*0.8,width-Math.min(1.5,width*0.2)),s.color);
  });
+ if(forecast){
+  const color=forecast.charging?'#91e5bc':'#76b7ff';
+  for(let x=historyWidth+3;x<360;x+=9)rect(x,Math.min(5,360-x),color);
+  svg.setAttribute('aria-label','Battery status over 24 hours, with dashed forecast at right');
+ }else svg.setAttribute('aria-label','Charging and discharging timeline over 24 hours');
 }
 function heroSpark(rows,now){
  const svg=document.getElementById('hero-spark'),start=now-86400;
@@ -797,7 +804,8 @@ function heroSpark(rows,now){
   Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
   svg.appendChild(node);
  };
- const x=t=>2+(t-start)/86400*176,y=p=>88-p*.84;
+ const forecast=batteryForecast(rows,now), historyWidth=forecast?130:176;
+ const x=t=>2+(t-start)/86400*historyWidth,y=p=>88-p*.84;
  if(chartMode==='bar'){
   const bins=new Map();
   samples.forEach(p=>bins.set(Math.floor((p.time-start)/900),p));
@@ -811,6 +819,12 @@ function heroSpark(rows,now){
     stroke:b.status==='Charging'?'#91e5bc':'#76b7ff','stroke-width':2,'stroke-linecap':'round'});
   }
  }
+ if(forecast&&samples.length){
+  const last=samples[samples.length-1],color=forecast.charging?'#91e5bc':'#76b7ff';
+  add('line',{x1:x(now),y1:y(last.pct),x2:178,y2:y(forecast.pct),
+   stroke:color,'stroke-width':2,'stroke-dasharray':'3 3','stroke-linecap':'round'});
+ }
+ svg.setAttribute('aria-label',forecast?'Battery level over 24 hours with dashed forecast':'Battery level over the last 24 hours');
 }
 function el(name,attrs,text){
  const node=document.createElementNS(ns,name);

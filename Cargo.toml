@@ -1,6 +1,6 @@
 [package]
 name = "battery-rust"
-version = "0.21.49"
+version = "0.21.50"
 edition = "2021"
 
 [dependencies]

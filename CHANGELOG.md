@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.50
+
+- Show dashed battery forecasts in the Battery Info sparkline and status timeline.
+- Keep 24-hour Used and Charged totals based on observed data.
+
 ## 0.21.49
 
 - Poll dashboard data according to the active page and pause polling in hidden tabs.
