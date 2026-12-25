@@ -31,9 +31,15 @@
   .dashboard-card { @apply relative; }
   .battery-hero { @apply rounded-panel border-line; }
   .status-pill { @apply inline-flex items-center gap-2 rounded-full bg-panel-high px-3 py-1 text-sm text-muted no-underline; }
+  .battery-hero #charger-speed-badge, .battery-hero a.status-pill { box-sizing:border-box; height:28px; padding:4px 8px; font-size:13px; line-height:14px; }
   .status-pill svg { @apply size-4 fill-none stroke-current; stroke-width:1.5; }
-  .battery-hero a.status-pill { display:inline-grid; grid-template-columns:14px auto 10px; align-items:center; gap:5px; line-height:1; padding:4px 8px; font-size:13px; -webkit-text-size-adjust:none; text-size-adjust:none; }
+  .battery-hero a.status-pill { display:inline-grid; grid-template-columns:14px auto 10px; align-items:center; gap:5px; -webkit-text-size-adjust:none; text-size-adjust:none; }
   .battery-hero a.status-pill svg { display:block; flex-shrink:0; }
+  .battery-hero a.status-pill[data-state="Charging"] { color:var(--color-charge); }
+  .battery-hero a.status-pill[data-state="Discharging"] { color:var(--color-discharge); }
+  .battery-hero #charger-speed-badge[data-speed="Slow"] { color:var(--color-amber-300); }
+  .battery-hero #charger-speed-badge[data-speed="Fast"] { color:var(--color-charge); }
+  .battery-hero #charger-speed-badge[data-speed="Normal"] { color:var(--color-accent); }
   .battery-hero .status-label { display:grid; place-items:center; height:14px; line-height:14px; font-size:13px; padding:0; margin:0; transform:none; }
   .battery-hero a.status-pill > svg:first-child { width:14px; height:14px; }
   .battery-hero a.status-pill .status-chevron { width:10px; height:10px; stroke-linecap:round; stroke-linejoin:round; }
@@ -48,7 +54,7 @@
   .battery-hero-body { @apply flex items-center justify-between gap-3 mt-4; }
   .battery-ring { @apply grid place-items-center rounded-full shrink-0; --ring-color:var(--color-charge); width:clamp(100px,28vw,144px); aspect-ratio:1; background:conic-gradient(var(--ring-color) var(--level,0%), var(--color-panel-high) 0); padding:6px; }
   .battery-ring.is-discharging { --ring-color:var(--color-discharge); }
-  .battery-ring.is-discharging strong { color:var(--color-discharge); }
+  .battery-ring strong { color:var(--ring-color); }
   .battery-ring strong { @apply grid place-items-center rounded-full w-full h-full bg-panel; }
   .battery-hero-side { @apply min-w-0 flex-1; }
   .battery-hero-side .hero-chart-controls { @apply mt-0 justify-end; }

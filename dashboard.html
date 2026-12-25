@@ -628,12 +628,14 @@ const efficiencyLabel=document.getElementById('hero-efficiency');
 efficiencyLabel.textContent=Number.isFinite(averageEfficiency)?averageEfficiency.toFixed(0)+'%':'—';
 efficiencyLabel.title='Estimated battery-side power divided by USB input power. Sensor timing and accuracy can affect this value.';
 document.getElementById('status').textContent=v.status;
+document.querySelector('.battery-hero a.status-pill').dataset.state=v.status||'Unknown';
 const speed=document.getElementById('status');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.title=v.status==='Charging'?(labels[v.charging_speed]||'Charging speed unknown'):v.status;
 const chargerBadge=document.getElementById('charger-speed-badge');
 chargerBadge.hidden=v.status!=='Charging'||!['Fast','Normal','Slow'].includes(v.charging_speed);
 chargerBadge.textContent={Fast:'Fast',Normal:'Normal',Slow:'Slow'}[v.charging_speed]||'';
+chargerBadge.dataset.speed=v.charging_speed||'Unknown';
 chargerBadge.title=v.charging_speed_source==='Android'?'Android charging speed':'Estimated charging speed';
 const usbOffline=v.usb_online===false;
 [['power',v.usb_watts,'W',1],['current',Number.isFinite(v.usb_current_ua)?v.usb_current_ua/1000:NaN,'mA',0],['voltage',Number.isFinite(v.usb_voltage_uv)?v.usb_voltage_uv/1e6:NaN,'V',2]].forEach(([key,value,unit,places])=>{
@@ -816,7 +818,11 @@ function heroTimeline(rows,now){
   if(prev&&prev.color===color&&from<=prev.end+1)prev.end=until;
   else segments.push({from,end:until,color});
  });
- segments.forEach(s=>rect((s.from-start)/240,Math.max(0.5,(s.end-s.from)/240-1.5),s.color));
+ segments.forEach(s=>{
+  const width=(s.end-s.from)/240;
+  if(width<=0)return;
+  rect((s.from-start)/240,Math.max(width*0.8,width-Math.min(1.5,width*0.2)),s.color);
+ });
 }
 function heroSpark(rows,now){
  const svg=document.getElementById('hero-spark'),start=now-86400;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.40
+
+- Match charging speed and status badge heights.
+- Color charging and discharging badges and align percentage color with the battery ring.
+- Preserve visibility of short timeline segments.
+
 ## 0.21.39
 
 - Preserve the status label CSS class during live dashboard updates.
