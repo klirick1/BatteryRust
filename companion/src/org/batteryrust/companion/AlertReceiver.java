@@ -35,8 +35,8 @@ public class AlertReceiver extends BroadcastReceiver {
         if ("percent".equals(mode) && !percent.isEmpty()) {
             drawCentered(canvas, paint, label, 48, 48, compact ? 64 : 78, 92);
         } else {
-            drawCentered(canvas, paint, watts, 48, 32, compact ? 48 : 58, 92);
-            drawCentered(canvas, paint, "W", 48, 76, compact ? 24 : 30, 44);
+            drawCentered(canvas, paint, watts, 48, 30, compact ? 58 : 70, 96);
+            drawCentered(canvas, paint, "W", 48, 79, compact ? 26 : 34, 48);
         }
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent intent = PendingIntent.getActivity(context, 0, open,

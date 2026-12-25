@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.36
+
+- Enlarge watt digits and W in the notification icon.
+- Adjust the vertical position of the Battery Info status badge text.
+
 ## 0.21.35
 
 - Draw notification watt values above a smaller W in the status bar icon.
