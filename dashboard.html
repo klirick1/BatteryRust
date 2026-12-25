@@ -87,11 +87,9 @@
 <p id="dashboard-health-source" class="health-source">No estimate available</p>
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
-<div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current" hidden><span>Charging power</span><b class="cool" id="dashboard-charger-power">—</b>
-<div class="session-screen-row"><span>USB input current</span><b id="dashboard-charger-current">—</b></div>
-<div class="session-screen-row"><span>USB input voltage</span><b id="dashboard-charger-voltage">—</b></div>
-<div class="session-screen-row"><span>Charger limit</span><b id="dashboard-charger-limit">—</b></div>
-<p id="dashboard-charger-note" class="text-xs text-muted">USB input · kernel sensor</p></div>
+<div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current"><span>Charging power</span><b class="cool" id="dashboard-charger-power">—</b>
+<p id="dashboard-charger-note" class="text-xs text-muted">USB input · kernel sensor</p>
+<a href="#charger" class="card-link" aria-label="Open charger information"></a></div>
 <div class="measurement dashboard-card metric-power summary-power"><span>Battery power</span><b class="cool" id="power">—</b>
 <div class="session-screen-row"><span>Battery current</span><b id="power-battery-current">—</b></div>
 <div class="session-screen-row"><span>Battery voltage</span><b id="voltage">—</b></div>
@@ -160,6 +158,28 @@
 <p class="mt-3 text-xs text-muted">Speed follows Android when available, with battery power as a fallback. The kernel phase describes the reported charging state. USB input power may differ.</p>
 </section>
 <a href="#history" class="card-link">View battery history →</a>
+<a href="#dashboard" class="card-link">Back to dashboard</a>
+</div>
+<div id="charger-page" class="space-y-4" hidden>
+<h2 class="text-2xl font-semibold">Charger Information</h2>
+<section class="rounded-2xl border border-line bg-panel p-4">
+<h3 class="mb-3 text-lg font-semibold">Live USB input</h3>
+<div class="measurements">
+<div class="measurement"><span>Input power</span><b id="charger-detail-power">—</b></div>
+<div class="measurement"><span>Input current</span><b id="charger-detail-current">—</b></div>
+<div class="measurement"><span>Input voltage</span><b id="charger-detail-voltage">—</b></div>
+</div>
+<p class="mt-3 text-xs text-muted">Kernel sensor estimates, updated every second.</p>
+</section>
+<section class="rounded-2xl border border-line bg-panel p-4">
+<h3 class="mb-3 text-lg font-semibold">Reported charger limits</h3>
+<div class="measurements">
+<div class="measurement"><span>Power (max)</span><b id="charger-limit-power">—</b></div>
+<div class="measurement"><span>Current (max)</span><b id="charger-limit-current">—</b></div>
+<div class="measurement"><span>Voltage (max)</span><b id="charger-limit-voltage">—</b></div>
+</div>
+<p class="mt-3 text-xs text-muted">Android-reported limits may differ from live USB input.</p>
+</section>
 <a href="#dashboard" class="card-link">Back to dashboard</a>
 </div>
 <div id="metric-page" class="space-y-4" hidden>
@@ -304,7 +324,7 @@
 </div>
 </main>
 <script>
-const pages=['dashboard','health','history','settings','memory','session','metric','battery'];
+const pages=['dashboard','health','history','settings','memory','session','metric','battery','charger'];
 function navigate(){
  if(location.hash==='#notifications')history.replaceState(null,'','#settings');
  const requested=location.hash.slice(1), page=requested.startsWith('metric-')?'metric':pages.includes(requested)?requested:'dashboard';
@@ -557,15 +577,19 @@ document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.textContent=labels[v.charging_speed]||'Charging speed unknown';
-document.getElementById('dashboard-charging-card').hidden=v.status!=='Charging';
+const usbOffline=v.usb_online===false;
 [['power',v.usb_watts,'W',1],['current',Number.isFinite(v.usb_current_ua)?v.usb_current_ua/1000:NaN,'mA',0],['voltage',Number.isFinite(v.usb_voltage_uv)?v.usb_voltage_uv/1e6:NaN,'V',2]].forEach(([key,value,unit,places])=>{
- document.getElementById('dashboard-charger-'+key).textContent=
-  v.status==='Charging'&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
+ const label=usbOffline&&key==='power'?'0 W':v.usb_online===true&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
+ const card=document.getElementById('dashboard-charger-'+(key==='max'?'power':key));
+ if(card)card.textContent=label;
+ document.getElementById('charger-detail-'+key).textContent=label;
 });
-document.getElementById('dashboard-charger-note').textContent=Number.isFinite(v.usb_watts)
- ?'USB input · kernel sensor':'USB input sensor unavailable';
-document.getElementById('dashboard-charger-limit').textContent=Number.isFinite(v.charger_max_watts)
- ?v.charger_max_watts.toFixed(1)+' W':'—';
+document.getElementById('dashboard-charger-note').textContent=usbOffline?'Not connected · Waiting for charger':
+ v.usb_online!==true?'USB status unavailable':Number.isFinite(v.usb_watts)?'USB input · kernel sensor':'USB input sensor unavailable';
+document.getElementById('dashboard-charging-card').classList.toggle('charger-offline',usbOffline);
+[['power',v.charger_max_watts,'W',1],['current',v.charger_max_ma,'mA',0],['voltage',v.charger_max_v,'V',2]].forEach(([key,value,unit,places])=>{
+ document.getElementById('charger-limit-'+key).textContent=v.status==='Charging'&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
+});
 speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
 speed.title=v.charging_speed_source==='Android'?'Charging speed reported by Android. Watts are estimated battery-side power.':'Speed estimated from battery-side power. Charger input power may differ.';
 const phase=document.getElementById('charging-phase');

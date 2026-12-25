@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.22
+
+- Keep Charging Power visible when USB is disconnected, with an offline indicator.
+- Move live USB measurements and reported charger limits into Charger Information.
+- Distinguish unavailable USB status from confirmed disconnection.
+
 ## 0.21.21
 
 - Read live USB input current and voltage from kernel sensors.

@@ -48,7 +48,7 @@
   .hero-readings dt { @apply text-xs text-muted; }
   .hero-readings dd { @apply text-sm font-semibold text-accent; }
   .dashboard-summary { @apply grid grid-cols-2 gap-3 bg-transparent; grid-template-areas:"remaining current" "remaining power" "health session"; }
-  .dashboard-summary:not(:has(#dashboard-charging-card:not([hidden]))) { grid-template-areas:"remaining power" "health session"; }
+  .charger-offline .cool { @apply text-muted; }
   .dashboard-summary .dashboard-card { @apply min-w-0 border border-line p-3; }
   .summary-remaining { grid-area:remaining; }
   .summary-health { grid-area:health; }
@@ -82,6 +82,10 @@
   .measurement .mint { @apply text-charge; }
   .measurement .live-plot { @apply block w-full h-auto mt-2; }
   .dashboard-summary .measurement { @apply overflow-hidden; }
+  .dashboard-summary .session-screen-row { @apply grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-2 mt-2; }
+  .dashboard-summary .session-screen-row span { @apply text-[11px] leading-tight; }
+  .dashboard-summary .session-screen-row b { @apply m-0 text-right text-[13px] leading-tight whitespace-nowrap; }
+  .dashboard-summary .summary-current > b, .dashboard-summary .summary-power > b { @apply mt-1 text-[21px] leading-tight; }
   .dashboard-summary .live-plot { @apply w-[calc(100%+1.5rem)] max-w-none -mx-3 mb-[-0.75rem] mt-2; }
   .dashboard-summary .live-range { @apply block mt-1; }
   .measurement .live-range { @apply mt-1 text-[11px] text-muted; }
