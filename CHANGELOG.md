@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.20
+
+- Show battery current and voltage in Battery Power.
+- Replace Electric Current with Charging Power and hide it when not charging.
+- Keep charger information in Charging Power and battery session metrics in Current Session.
+
 ## 0.21.19
 
 - Show Android-reported maximum charger current and voltage in Current Session while charging.

@@ -48,6 +48,7 @@
   .hero-readings dt { @apply text-xs text-muted; }
   .hero-readings dd { @apply text-sm font-semibold text-accent; }
   .dashboard-summary { @apply grid grid-cols-2 gap-3 bg-transparent; grid-template-areas:"remaining current" "remaining power" "health session"; }
+  .dashboard-summary:not(:has(#dashboard-charging-card:not([hidden]))) { grid-template-areas:"remaining power" "health session"; }
   .dashboard-summary .dashboard-card { @apply min-w-0 border border-line p-3; }
   .summary-remaining { grid-area:remaining; }
   .summary-health { grid-area:health; }
