@@ -32,9 +32,10 @@
   .battery-hero { @apply rounded-panel border-line; }
   .status-pill { @apply inline-flex items-center gap-2 rounded-full bg-panel-high px-3 py-1 text-sm text-muted no-underline; }
   .status-pill svg { @apply size-4 fill-none stroke-current; stroke-width:1.5; }
-  .battery-hero a.status-pill { display:inline-flex; align-items:center; gap:8px; line-height:1; }
+  .battery-hero a.status-pill { display:inline-flex; align-items:center; gap:5px; line-height:1; padding:4px 8px; font-size:13px; }
   .battery-hero a.status-pill svg { display:block; flex-shrink:0; }
-  .battery-hero a.status-pill .status-chevron { width:12px; height:12px; stroke-linecap:round; stroke-linejoin:round; }
+  .battery-hero a.status-pill > svg:first-child { width:14px; height:14px; }
+  .battery-hero a.status-pill .status-chevron { width:10px; height:10px; stroke-linecap:round; stroke-linejoin:round; }
   .status-pill[hidden], .battery-history[hidden] { display:none; }
   .hero-chart-controls { @apply mt-3 flex gap-2; }
   .hero-chart-controls button { @apply grid size-10 place-items-center rounded-full bg-panel-high text-accent; }

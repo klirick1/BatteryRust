@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.35
+
+- Draw notification watt values above a smaller W in the status bar icon.
+- Compact the Battery Info status badge.
+
 ## 0.21.34
 
 - Use rounded strokes in the Battery Info detail chart.

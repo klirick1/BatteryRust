@@ -31,13 +31,13 @@ public class AlertReceiver extends BroadcastReceiver {
         String mode = prefs.getString("icon", "power");
         String percent = prefs.getString("percent", "");
         String label = "percent".equals(mode) && !percent.isEmpty() ? percent + "%" : watts + "W";
-        // Use the full icon for the value. Android scales and tints this bitmap.
-        float size = prefs.getBoolean("compact", false) ? 64 : 84;
-        paint.setTextSize(size);
-        if (paint.measureText(label) > 92) paint.setTextSize(size * 92 / paint.measureText(label));
-        Rect bounds = new Rect();
-        paint.getTextBounds(label, 0, label.length(), bounds);
-        canvas.drawText(label, 48, 48 - bounds.exactCenterY(), paint);
+        boolean compact = prefs.getBoolean("compact", false);
+        if ("percent".equals(mode) && !percent.isEmpty()) {
+            drawCentered(canvas, paint, label, 48, 48, compact ? 64 : 78, 92);
+        } else {
+            drawCentered(canvas, paint, watts, 48, 32, compact ? 48 : 58, 92);
+            drawCentered(canvas, paint, "W", 48, 76, compact ? 24 : 30, 44);
+        }
         Intent open = new Intent(context, MainActivity.class);
         PendingIntent intent = PendingIntent.getActivity(context, 0, open,
             PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
@@ -47,6 +47,15 @@ public class AlertReceiver extends BroadcastReceiver {
             .setContentIntent(intent).setOnlyAlertOnce(true).setOngoing(true)
             .setShowWhen(false).build();
         manager.notify("battery-rust-power", 2, notification);
+    }
+    private static void drawCentered(Canvas canvas, Paint paint, String text,
+                                     float x, float y, float size, float maxWidth) {
+        paint.setTextSize(size);
+        float width = paint.measureText(text);
+        if (width > maxWidth) paint.setTextSize(size * maxWidth / width);
+        Rect bounds = new Rect();
+        paint.getTextBounds(text, 0, text.length(), bounds);
+        canvas.drawText(text, x, y - bounds.exactCenterY(), paint);
     }
     @Override public void onReceive(Context context, Intent intent) {
         if ("org.batteryrust.companion.CANCEL_POWER".equals(intent.getAction())) {
