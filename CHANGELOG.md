@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.39
+
+- Preserve the status label CSS class during live dashboard updates.
+
 ## 0.21.38
 
 - Set a consistent line height and vertical alignment for the battery status badge.

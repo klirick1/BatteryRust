@@ -648,8 +648,6 @@ document.getElementById('dashboard-charging-card').classList.toggle('charger-off
 [['power',v.charger_max_watts,'W',1],['current',v.charger_max_ma,'mA',0],['voltage',v.charger_max_v,'V',2]].forEach(([key,value,unit,places])=>{
  document.getElementById('charger-limit-'+key).textContent=v.status==='Charging'&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
 });
-speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
-speed.title=v.charging_speed_source==='Android'?'Charging speed reported by Android. Watts are estimated battery-side power.':'Speed estimated from battery-side power. Charger input power may differ.';
 document.getElementById('power-battery-current').textContent=fmt(v.current_ua,1000,'mA');
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
