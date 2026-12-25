@@ -343,7 +343,7 @@ window.addEventListener('hashchange',navigate);
 const checkUpdateButton=document.getElementById('check-update');
 const installUpdateButton=document.getElementById('install-update');
 const updateMessage=document.getElementById('update-message');
-let updateAvailable=false,updateBusy=false,updatePoll=null;
+let updateAvailable=false,updateBusy=false,updatePoll=null,expectedVersion=null;
 async function loadLocalVersion(){
  const label=document.getElementById('update-version');
  try{
@@ -365,6 +365,7 @@ async function checkWebUpdate(){
    if(v.checking){await new Promise(resolve=>setTimeout(resolve,1000));continue;}
    if(v.error)throw Error(v.error);
    document.getElementById('latest-version').textContent='Latest: '+v.version;
+   expectedVersion=v.version;
    updateAvailable=Boolean(v.available);
    updateMessage.textContent=updateAvailable?'Update available.':'No newer version available.';
    return;
@@ -377,6 +378,17 @@ async function pollWebUpdate(){
  try{
   const r=await fetch('/web-update-status',{cache:'no-store'}),v=await r.json();
   updateMessage.textContent=v.status;
+  if(v.status.startsWith('Installed')){
+   const local=await fetch('/web-update-version',{cache:'no-store'}).then(r=>r.json());
+   if(expectedVersion&&local.version===expectedVersion){
+    clearInterval(updatePoll);updateBusy=false;updateAvailable=false;
+    document.getElementById('update-version').textContent='Installed: '+local.version;
+    updateMessage.textContent='Update successful · Active v'+local.version;
+    checkUpdateButton.disabled=false;installUpdateButton.disabled=true;
+    setTimeout(()=>location.reload(),2000);return;
+   }
+   updateMessage.textContent='Installed through Magisk · Activation pending or reboot required';
+  }
   if(/^(Installed|Update failed|No newer)/.test(v.status)){
    clearInterval(updatePoll);updateBusy=false;checkUpdateButton.disabled=false;
    if(v.status.startsWith('Installed')){updateAvailable=false;setTimeout(checkWebUpdate,5000);}
@@ -580,9 +592,12 @@ const batteryWatts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
 const efficiency=v.status==='Charging'&&v.usb_online===true&&Number.isFinite(v.usb_watts)&&v.usb_watts>0
  ?batteryWatts/v.usb_watts*100:NaN;
+if(Number.isFinite(efficiency)&&efficiency>=0&&efficiency<=100){
+ efficiencySamples.push(efficiency);if(efficiencySamples.length>10)efficiencySamples.shift();
+}else efficiencySamples.length=0;
+const averageEfficiency=efficiencySamples.length?efficiencySamples.reduce((a,b)=>a+b,0)/efficiencySamples.length:NaN;
 const efficiencyLabel=document.getElementById('hero-efficiency');
-efficiencyLabel.textContent=Number.isFinite(efficiency)&&efficiency>=0&&efficiency<=100
- ?efficiency.toFixed(0)+'%':'—';
+efficiencyLabel.textContent=Number.isFinite(averageEfficiency)?averageEfficiency.toFixed(0)+'%':'—';
 efficiencyLabel.title='Estimated battery-side power divided by USB input power. Sensor timing and accuracy can affect this value.';
 document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
@@ -622,8 +637,25 @@ document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Numb
 const watts=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)?Math.abs(v.current_ua*v.voltage_uv)/1e12:NaN;
 drawLive('live-chart',null,watts,'W','var(--color-charge)');
 drawLive('live-usb-chart',null,v.usb_online===false?0:v.usb_online===true&&Number.isFinite(v.usb_watts)?v.usb_watts:NaN,'W','var(--color-current)');
+saveLiveMetrics();
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
+const efficiencySamples=[];
 const liveMetrics={'live-chart':[],'live-usb-chart':[],'live-current':[]};
+// Restore recent browser samples, including USB readings not stored in legacy history.
+const liveStorageKey='battery-rust-live-power-v1';
+try{
+ const saved=JSON.parse(localStorage.getItem(liveStorageKey)||'{}');
+ for(const id of ['live-chart','live-usb-chart']){
+  if(Array.isArray(saved[id]))liveMetrics[id]=saved[id].filter(s=>
+   Number.isFinite(s.value)&&s.value>=0&&Number.isFinite(s.time)&&Date.now()-s.time>=0&&Date.now()-s.time<120000).slice(-60);
+ }
+}catch(e){}
+let lastLiveSave=0;
+function saveLiveMetrics(){
+ if(Date.now()-lastLiveSave<5000)return;
+ lastLiveSave=Date.now();
+ try{localStorage.setItem(liveStorageKey,JSON.stringify({'live-chart':liveMetrics['live-chart'],'live-usb-chart':liveMetrics['live-usb-chart']}));}catch(e){}
+}
 const liveSelections={};
 function drawLive(id,rangeId,value,unit,color){
  const chart=document.getElementById(id),label=document.getElementById(rangeId),samples=liveMetrics[id];

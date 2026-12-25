@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.25
+
+- Verify the active version after installation and refresh the dashboard automatically.
+- Restore recent live power samples from browser storage after reload.
+- Smooth charging efficiency over up to ten samples.
+
 ## 0.21.24
 
 - Show estimated charging efficiency above temperature in Battery Info.
