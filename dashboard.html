@@ -43,13 +43,23 @@
 <button type="button" data-chart-view="line" aria-label="Show line chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-7 4 4 8-10"/></svg></button>
 <button type="button" data-chart-view="bar" aria-label="Show bar chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9z M10 20V4h4v16z M16 20V8h4v12z"/></svg></button>
 </div>
+<svg id="hero-spark" class="hero-battery-chart" viewBox="0 0 180 92" role="img" aria-label="Battery level over the last 24 hours"></svg>
+</div>
+</div>
+<div class="hero-wave" aria-hidden="true"></div>
+<div class="hero-totals">
+<div><p class="text-xs text-muted">Used · 24h</p><b id="hero-used" class="text-xl text-accent">—</b></div>
+<div><p class="text-xs text-muted">Charged · 24h</p><b id="hero-charged" class="text-xl text-charge">—</b></div>
+</div>
+<svg id="hero-status-timeline" class="mt-2 block w-full" viewBox="0 0 360 14" role="img" aria-label="Charging and discharging timeline over 24 hours"></svg>
+<div class="hero-timeline-labels"><span id="hero-day-start">—</span><span>Last 24h</span><span>Now</span></div>
+<div class="hero-legend"><span><i class="discharge-dot"></i>Discharging</span><span><i class="charge-dot"></i>Charging</span><span><i class="unknown-dot"></i>Full / Other</span></div>
 <dl class="hero-readings">
 <div><dt>Charging efficiency (est.)</dt><dd id="hero-efficiency">—</dd></div>
 <div><dt>Temperature</dt><dd id="hero-temp">—</dd></div>
 </dl>
-</div>
-</div>
-<div class="battery-history" id="battery-history">
+<details class="battery-history" id="battery-history">
+<summary class="text-sm text-accent">Explore battery chart</summary>
 <div class="flex flex-wrap items-center justify-between gap-2">
 <h3 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h3>
 <span class="text-xs text-muted">Recorded level</span>
@@ -60,16 +70,11 @@
 <button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since charging</button>
 </div>
 <svg id="chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 140" role="img" aria-label="Battery percentage history"></svg>
-<div class="mt-3 grid grid-cols-2 gap-3">
-<div><p class="text-xs text-muted">Used · 24h</p><b id="hero-used" class="text-xl text-accent">—</b></div>
-<div><p class="text-xs text-muted">Charged · 24h</p><b id="hero-charged" class="text-xl text-charge">—</b></div>
-</div>
-<svg id="hero-status-timeline" class="mt-2 block w-full" viewBox="0 0 360 14" role="img" aria-label="Charging and discharging timeline over 24 hours"></svg>
 <p id="day-totals" class="text-sm text-slate-300" role="status" hidden></p>
 <p id="forecast-note" class="text-xs text-muted"></p>
 <div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
 <div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
-</div>
+</details>
 </section>
 <section class="dashboard-summary" aria-label="Battery summary">
 <div class="dashboard-card summary-remaining">
@@ -159,7 +164,7 @@
 <section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="text-lg font-semibold">Estimated remaining time</h3>
 <div class="mt-2 grid grid-cols-3 gap-2">
-<div><p class="text-xs text-muted">Total left</p><b id="detail-remaining">—</b></div>
+<div><p id="detail-remaining-label" class="text-xs text-muted">Total left</p><b id="detail-remaining">—</b></div>
 <div><p class="text-xs text-muted">Screen on</p><b id="detail-remaining-on">—</b></div>
 <div><p class="text-xs text-muted">Screen off</p><b id="detail-remaining-off">—</b></div>
 </div>
@@ -765,15 +770,12 @@ document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click'
  draw();
 }));
 document.querySelectorAll('[data-chart-view]').forEach(button=>button.addEventListener('click',()=>{
- const panel=document.getElementById('battery-history');
- const same=!panel.hidden&&chartMode===button.dataset.chartView;
- panel.hidden=same;
  chartMode=button.dataset.chartView;
  document.querySelectorAll('[data-chart-view]').forEach(b=>{
-  const selected=!same&&b.dataset.chartView===chartMode;
+  const selected=b.dataset.chartView===chartMode;
   b.setAttribute('aria-pressed',String(selected));
  });
- if(!same)draw();
+ draw();
 }));
 function screenRates(rows,status){
  const states={On:{delta:0,seconds:0},Off:{delta:0,seconds:0},Unknown:{delta:0,seconds:0}};
@@ -823,6 +825,7 @@ function activityTimeline(rows){
 }
 function heroTimeline(rows,now){
  const svg=document.getElementById('hero-status-timeline'),start=now-86400;
+ document.getElementById('hero-day-start').textContent=new Date(start*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  svg.replaceChildren();
  const rect=(x,width,fill)=>{
   const n=document.createElementNS(ns,'rect');
@@ -836,6 +839,31 @@ function heroTimeline(rows,now){
   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
   rect((from-start)/240,(until-from)/240,color);
  });
+}
+function heroSpark(rows,now){
+ const svg=document.getElementById('hero-spark'),start=now-86400;
+ svg.replaceChildren();
+ const samples=rows.filter(p=>p.time>=start&&p.time<=now);
+ const ns='http://www.w3.org/2000/svg';
+ const add=(tag,attrs)=>{
+  const node=document.createElementNS(ns,tag);
+  Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));
+  svg.appendChild(node);
+ };
+ const x=t=>2+(t-start)/86400*176,y=p=>88-p*.84;
+ if(chartMode==='bar'){
+  const bins=new Map();
+  samples.forEach(p=>bins.set(Math.floor((p.time-start)/900),p));
+  bins.forEach(p=>add('line',{x1:x(p.time),x2:x(p.time),y1:88,y2:y(p.pct),
+   stroke:p.status==='Charging'?'#91e5bc':'#76b7ff','stroke-width':2,'stroke-linecap':'round'}));
+ }else{
+  for(let i=1;i<samples.length;i++){
+   const a=samples[i-1],b=samples[i];
+   if(b.time-a.time>180)continue;
+   add('line',{x1:x(a.time),y1:y(a.pct),x2:x(b.time),y2:y(b.pct),
+    stroke:b.status==='Charging'?'#91e5bc':'#76b7ff','stroke-width':2,'stroke-linecap':'round'});
+  }
+ }
 }
 function el(name,attrs,text){
  const node=document.createElementNS(ns,name);
@@ -900,6 +928,7 @@ function draw(){
  const totals=dayTotals(rows);
  const daily=dayTotals(points.filter(p=>p.time>=now-86400&&p.time<=now));
  heroTimeline(points,now);
+ heroSpark(points,now);
  document.getElementById('hero-used').textContent='−'+daily.used+'%';
  document.getElementById('hero-charged').textContent='+'+daily.charged+'%';
  document.getElementById('day-totals').textContent='Charged +'+totals.charged+'% · Used −'+totals.used+'% (observed)';
@@ -1021,6 +1050,7 @@ function renderBatteryDetail(){
  const now=Date.now()/1000,last=points[points.length-1];
  if(!last)return;
  put('battery-detail-level',last.pct+'%');put('battery-detail-status',last.status);
+ put('detail-remaining-label',last.status==='Charging'?'Time to full':last.status==='Full'?'Battery status':'Total left');
  const hour=points.find(p=>p.time>=now-3600);
  const delta=hour&&now-hour.time>=300?last.pct-hour.pct:null;
  put('battery-hour-change',delta===null?'Insufficient data for hourly change':(delta>0?'+':'')+delta+'% in observed last hour');

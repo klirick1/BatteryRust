@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.30
+
+- Arrange Battery Info with a percentage ring, compact line/bar chart, and status badges.
+- Add a wave divider, 24-hour totals, activity timeline and legend.
+- Keep the full interactive chart available through Explore battery chart.
+- Show Time to full while charging in Battery Info details.
+
 ## 0.21.29
 
 - Add line and bar controls to the Battery Info detail chart.

@@ -43,7 +43,20 @@
   .battery-hero-body { @apply flex items-center justify-between gap-3 mt-4; }
   .battery-ring { @apply grid place-items-center rounded-full shrink-0; width:clamp(112px,35vw,168px); aspect-ratio:1; background:conic-gradient(var(--color-charge) var(--level,0%), var(--color-panel-high) 0); padding:6px; }
   .battery-ring strong { @apply grid place-items-center rounded-full w-full h-full bg-panel; }
-  .battery-hero-side { @apply min-w-0; }
+  .battery-hero-side { @apply min-w-0 flex-1; }
+  .battery-hero-side .hero-chart-controls { @apply mt-0 justify-end; }
+  .hero-battery-chart { @apply block w-full h-auto mt-1; }
+  .battery-history summary { @apply cursor-pointer; }
+  .hero-wave { height:8px; margin:16px 0 8px; opacity:.55; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='8' viewBox='0 0 24 8'%3E%3Cpath d='M0 4 Q6 0 12 4 T24 4' fill='none' stroke='%2346566a' stroke-width='2'/%3E%3C/svg%3E") repeat-x center; }
+  .hero-totals { @apply grid grid-cols-2 text-center; }
+  .hero-totals > div + div { @apply border-l border-line; }
+  .hero-timeline-labels { @apply flex justify-between text-xs text-muted; }
+  .hero-legend { @apply flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-muted; }
+  .hero-legend span { @apply inline-flex items-center gap-1; }
+  .hero-legend i { @apply inline-block size-2.5 rounded-full; }
+  .discharge-dot { background:var(--color-discharge); }
+  .charge-dot { background:var(--color-charge); }
+  .unknown-dot { background:#94a3b8; }
   .hero-readings { @apply mt-2 space-y-1.5; }
   .hero-readings div { @apply flex flex-wrap items-baseline justify-between gap-x-2; }
   .hero-readings dt { @apply text-xs text-muted; }
