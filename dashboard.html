@@ -10,6 +10,10 @@
 <main class="mx-auto max-w-2xl space-y-4 px-4 py-6 sm:px-6">
 <header class="flex items-center justify-between gap-3">
 <h1 class="text-3xl font-bold tracking-tight">Battery Rust</h1>
+<a href="#memory" class="ram-indicator rounded-xl border border-line bg-panel px-3 py-1.5" aria-label="Open Battery Rust memory details">
+<span class="block text-xs text-muted">RAM Usage</span>
+<b class="block text-sm text-accent" id="ram-rss">—</b>
+</a>
 </header>
 <nav class="main-nav" aria-label="Main navigation">
 <a href="#dashboard">Dashboard</a>
@@ -18,7 +22,7 @@
 <a href="#settings">Settings</a>
 </nav>
 <div id="dashboard-page" class="space-y-4">
-<section class="dashboard-card battery-hero border p-4" aria-label="Battery information">
+<section class="battery-hero border p-4" aria-label="Battery information">
 <div class="flex items-center justify-between gap-2">
 <h2 class="text-base font-semibold">Battery info</h2>
 <p class="rounded-full bg-panel-high px-3 py-1 text-sm text-muted" id="status">Connecting…</p>
@@ -31,7 +35,27 @@
 <p id="charging-speed" class="mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs text-muted" aria-live="polite">—</p>
 </div>
 </div>
-<a href="#battery" class="card-link" aria-label="Open battery details"></a>
+<a href="#battery" class="card-link text-xs text-accent" aria-label="Open battery details">Battery details ›</a>
+<div class="battery-history">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<h3 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h3>
+<span class="text-xs text-muted">Recorded level</span>
+</div>
+<div class="mt-2 flex gap-2" aria-label="Battery chart period">
+<button type="button" data-period="day" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-2 text-xs">Last 24h</button>
+<button type="button" data-period="unplug" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since unplug</button>
+<button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since charging</button>
+</div>
+<div class="mt-2 flex flex-wrap gap-2" id="chart-modes">
+<button type="button" data-mode="line" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-1 text-xs">Line</button>
+<button type="button" data-mode="bar" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-1 text-xs">Bars</button>
+</div>
+<svg id="chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 140" role="img" aria-label="Battery percentage history"></svg>
+<p id="day-totals" class="text-sm text-slate-300" role="status">Calculating 24h totals</p>
+<p id="forecast-note" class="text-xs text-muted"></p>
+<div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
+<div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
+</div>
 </section>
 <section class="dashboard-summary" aria-label="Battery summary">
 <div class="dashboard-card summary-remaining">
@@ -55,26 +79,6 @@
 <a href="#session" class="card-link" aria-label="Open current session"></a>
 </div>
 </section>
-<section class="rounded-2xl border border-line bg-panel p-4">
-<div class="flex flex-wrap items-center justify-between gap-2">
-<h2 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h2>
-<span class="text-xs text-muted">Recorded level</span>
-</div>
-<div class="mt-2 flex gap-2" aria-label="Battery chart period">
-<button type="button" data-period="day" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-2 text-xs">Last 24h</button>
-<button type="button" data-period="unplug" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since unplug</button>
-<button type="button" data-period="plugged" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-2 text-xs">Since charging</button>
-</div>
-<div class="mt-2 flex flex-wrap gap-2" id="chart-modes">
-<button type="button" data-mode="line" aria-pressed="true" class="rounded-lg bg-sky-700 px-3 py-1 text-xs">Line</button>
-<button type="button" data-mode="bar" aria-pressed="false" class="rounded-lg bg-panel-high px-3 py-1 text-xs">Bars</button>
-</div>
-<svg id="chart" class="mt-3 block w-full touch-pan-y" viewBox="0 0 360 140" role="img" aria-label="Battery percentage history"></svg>
-<p id="day-totals" class="text-sm text-slate-300" role="status">Calculating 24h totals</p>
-<p id="forecast-note" class="text-xs text-muted"></p>
-<div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
-<div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
-</section>
 <section class="rounded-2xl border border-line bg-panel p-4" aria-label="Battery measurements">
 <h2 class="mb-3 text-lg font-semibold">Live measurements</h2>
 <div class="measurements">
@@ -91,12 +95,6 @@
 <span id="live-power-range" class="live-range"></span><a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 </div>
 <p class="mt-2 text-xs text-muted">Browser samples update every 5 seconds while this page is open. Each chart uses its own scale.</p>
-</section>
-<section class="dashboard-card border p-4">
-<p class="text-sm text-muted">RAM Usage</p>
-<b class="mt-1 block text-2xl text-accent" id="ram-rss">—</b>
-<p class="mt-1 text-xs text-muted">Battery Rust</p>
-<a href="#memory" class="card-link" aria-label="Open Battery Rust memory details"></a>
 </section>
 <section class="rounded-2xl border border-line bg-panel p-4">
 <h2 class="text-lg font-semibold">Activity · last 24h</h2>

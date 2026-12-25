@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.6
+
+- Combine the battery history chart and its controls with the Battery Info card.
+- Move RAM usage into the header with a link to memory details.
+
 ## 0.21.5
 
 - Arrange the dashboard battery info, remaining time, health and current session cards in a Battery Guru-inspired layout.

@@ -24,10 +24,13 @@
   .main-nav { @apply grid grid-cols-4 gap-1 p-1 bg-panel border border-line rounded-card; }
   .main-nav a { @apply flex items-center justify-center min-h-10 rounded-xl text-muted font-semibold text-center no-underline; font-size:clamp(10px,2.9vw,14px); }
   .main-nav a[aria-current="page"] { @apply bg-selected text-accent; }
+  .ram-indicator { @apply shrink-0 no-underline; }
+  .ram-indicator:focus-visible { @apply outline-2 outline-accent outline-offset-2; }
   .main-nav a:focus-visible, .dashboard-card:focus-within { @apply outline-2 outline-accent outline-offset-2; }
   .card-link { @apply inline-block text-accent mt-1.5 text-xs; }
   .dashboard-card { @apply relative; }
   .battery-hero { @apply rounded-panel border-line; }
+  .battery-history { @apply mt-4 pt-4 border-t border-line; }
   .battery-hero-body { @apply flex items-center justify-between gap-3 mt-4; }
   .battery-ring { @apply grid place-items-center rounded-full shrink-0; width:clamp(112px,35vw,168px); aspect-ratio:1; background:conic-gradient(var(--color-charge) var(--level,0%), var(--color-panel-high) 0); padding:6px; }
   .battery-ring strong { @apply grid place-items-center rounded-full w-full h-full bg-panel; }
