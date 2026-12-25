@@ -38,7 +38,6 @@
 <strong class="text-4xl text-charge sm:text-5xl" id="pct">—</strong>
 </div>
 <div class="battery-hero-side">
-<p id="charging-speed" class="sr-only" aria-live="polite">—</p>
 <div class="hero-chart-controls" aria-label="Battery chart display">
 <button type="button" data-chart-view="line" aria-label="Show line chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 6-7 4 4 8-10"/></svg></button>
 <button type="button" data-chart-view="bar" aria-label="Show bar chart" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V11h4v9z M10 20V4h4v16z M16 20V8h4v12z"/></svg></button>
@@ -58,8 +57,8 @@
 <div><dt>Charging efficiency (est.)</dt><dd id="hero-efficiency">—</dd></div>
 <div><dt>Temperature</dt><dd id="hero-temp">—</dd></div>
 </dl>
-<details class="battery-history" id="battery-history">
-<summary class="text-sm text-accent">Explore battery chart</summary>
+<a class="battery-detail-link" href="#battery">Battery details <span aria-hidden="true">›</span></a>
+<div class="battery-history" id="battery-history" hidden>
 <div class="flex flex-wrap items-center justify-between gap-2">
 <h3 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h3>
 <span class="text-xs text-muted">Recorded level</span>
@@ -74,7 +73,7 @@
 <p id="forecast-note" class="text-xs text-muted"></p>
 <div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
 <div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
-</details>
+</div>
 </section>
 <section class="dashboard-summary" aria-label="Battery summary">
 <div class="dashboard-card summary-remaining">
@@ -640,9 +639,9 @@ const efficiencyLabel=document.getElementById('hero-efficiency');
 efficiencyLabel.textContent=Number.isFinite(averageEfficiency)?averageEfficiency.toFixed(0)+'%':'—';
 efficiencyLabel.title='Estimated battery-side power divided by USB input power. Sensor timing and accuracy can affect this value.';
 document.getElementById('status').textContent=v.status;
-const speed=document.getElementById('charging-speed');
+const speed=document.getElementById('status');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
-speed.textContent=labels[v.charging_speed]||'Charging speed unknown';
+speed.title=v.status==='Charging'?(labels[v.charging_speed]||'Charging speed unknown'):v.status;
 const chargerBadge=document.getElementById('charger-speed-badge');
 chargerBadge.hidden=v.status!=='Charging'||!['Fast','Normal','Slow'].includes(v.charging_speed);
 chargerBadge.textContent={Fast:'Fast',Normal:'Normal',Slow:'Slow'}[v.charging_speed]||'';
@@ -832,13 +831,16 @@ function heroTimeline(rows,now){
   Object.entries({x,y:1,width,height:12,rx:3,fill}).forEach(([k,v])=>n.setAttribute(k,v));
   svg.appendChild(n);
  };
- rect(0,360,'#263447');
+ let segments=[];
  rows.forEach((p,i)=>{
   const from=Math.max(start,p.time),until=Math.min(now,rows[i+1]?.time??p.time+60,p.time+180);
   if(until<=from)return;
   const color=p.status==='Charging'?'#91e5bc':p.status==='Discharging'?'#76b7ff':'#94a3b8';
-  rect((from-start)/240,(until-from)/240,color);
+  const prev=segments[segments.length-1];
+  if(prev&&prev.color===color&&from<=prev.end+1)prev.end=until;
+  else segments.push({from,end:until,color});
  });
+ segments.forEach(s=>rect((s.from-start)/240,Math.max(0.5,(s.end-s.from)/240-1.5),s.color));
 }
 function heroSpark(rows,now){
  const svg=document.getElementById('hero-spark'),start=now-86400;
@@ -891,7 +893,6 @@ function draw(){
  document.getElementById('battery-chart-title').textContent=chartPeriod==='day'?'Battery · last 24h':chartPeriod==='unplug'?'Battery · since unplug':'Battery · since charging';
  const rows=points.filter(p=>p.time>=first&&p.time<=now);
  activityTimeline(rows);
- if(document.getElementById('battery-history').hidden)return;
  svg.replaceChildren();
  const empty=document.getElementById('empty');
  empty.textContent=rows.length?'':'Belum ada riwayat baterai.';

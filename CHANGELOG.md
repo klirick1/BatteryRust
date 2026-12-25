@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.31
+
+- Keep efficiency and temperature in Battery Info.
+- Reduce the percentage ring and group timeline segments.
+- Replace Explore battery chart with a link to Battery details.
+- Remove redundant charging text.
+
 ## 0.21.30
 
 - Arrange Battery Info with a percentage ring, compact line/bar chart, and status badges.
