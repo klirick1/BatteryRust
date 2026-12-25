@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.46
+
+- Fix the forecast API timestamp to return a valid numeric JSON value.
+- Add a regression check for the forecast timestamp.
+
 ## 0.21.45
 
 - Calculate charging phase trends, sensor smoothing and efficiency in the daemon.

@@ -83,7 +83,7 @@ impl Forecasts {
                 format!("{:.0}", (if charging {100-last.pct} else {last.pct}) as f64 * seconds as f64 / delta as f64)
             } else { "null".into() }
         };
-        format!("{{\"state\":\"Ready\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{},\"screen_off_seconds\":{},\"time\":now,\"percent\":{},\"projected_percent\":{:.3}}}",
+        format!("{{\"state\":\"Ready\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{},\"screen_off_seconds\":{},\"time\":{now},\"percent\":{},\"projected_percent\":{:.3}}}",
             screen("On"), screen("Off"), last.pct,
             if charging { last.pct as f64 + (100-last.pct) as f64 * (remaining.min(21600.0)/remaining) }
             else { last.pct as f64 * (1.0-remaining.min(21600.0)/remaining) })
@@ -108,7 +108,10 @@ mod tests {
     fn forecast_from_recorded_history() {
         let mut f = Forecasts::default();
         for i in 0..=60 { f.record(1000+i*15, Some(80-(i/20) as i64), "Discharging", "On"); }
-        assert!(f.json(1900).contains("Ready"));
+        let json = f.json(1900);
+        assert!(json.contains("Ready"));
+        let timestamp = json.split_once("\"time\":").unwrap().1.split(',').next().unwrap();
+        assert_eq!(timestamp.parse::<u64>().unwrap(), 1900);
         assert!(f.json(2200).contains("Unavailable"));
     }
 }
