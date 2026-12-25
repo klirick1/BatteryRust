@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.33
+
+- Align the battery status badge icon, text and chevron.
+- Add chart shading and four time labels to Battery Info details.
+- Group activity timeline segments and clarify time estimates with dividers and help.
+
 ## 0.21.32
 
 - Remove the redundant Battery details link; the status badge still opens the detail page.

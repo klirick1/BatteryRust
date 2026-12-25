@@ -29,7 +29,7 @@
 <span id="charger-speed-badge" class="status-pill" hidden>—</span>
 <a href="#battery" class="status-pill" aria-label="Open battery details">
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v2h3v16H6V5h3z M9 8h6v10H9z"/></svg>
-<span id="status">Connecting…</span><span aria-hidden="true">›</span>
+<span id="status">Connecting…</span><svg class="status-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
 </a>
 </div>
 </div>
@@ -160,8 +160,12 @@
 </div>
 </section>
 <section class="rounded-2xl border border-line bg-panel p-4">
+<div class="flex items-center justify-between gap-2">
 <h3 class="text-lg font-semibold">Estimated remaining time</h3>
-<div class="mt-2 grid grid-cols-3 gap-2">
+<button type="button" id="estimate-info-toggle" class="estimate-info-toggle" aria-label="About time estimates" aria-expanded="false" aria-controls="estimate-info">ⓘ</button>
+</div>
+<p id="estimate-info" class="mt-2 text-xs text-muted" hidden>Estimates use recent battery changes. Screen on and off estimates require enough samples in each state. Charging estimates indicate time to full.</p>
+<div class="detail-estimates mt-2 grid grid-cols-3 gap-2">
 <div><p id="detail-remaining-label" class="text-xs text-muted">Total left</p><b id="detail-remaining">—</b></div>
 <div><p class="text-xs text-muted">Screen on</p><b id="detail-remaining-on">—</b></div>
 <div><p class="text-xs text-muted">Screen off</p><b id="detail-remaining-off">—</b></div>
@@ -1012,6 +1016,11 @@ function remainingEstimate(){
  on.textContent=estimate(rates.On);off.textContent=estimate(rates.Off);
 }
 let detailPeriod='day',detailView='line';
+document.getElementById('estimate-info-toggle').addEventListener('click',e=>{
+ const info=document.getElementById('estimate-info');
+ info.hidden=!info.hidden;
+ e.currentTarget.setAttribute('aria-expanded',String(!info.hidden));
+});
 document.querySelectorAll('[data-detail-view]').forEach(b=>b.addEventListener('click',()=>{
  detailView=b.dataset.detailView;renderBatteryDetail();
 }));
@@ -1041,9 +1050,26 @@ function renderBatteryDetail(){
  svg.replaceChildren();
  const add=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.appendChild(n);return n;};
  const x=t=>32+(t-start)/Math.max(1,now-start)*322,y=p=>120-p;
+ const defs=add('defs',{}),gradient=document.createElementNS(ns,'linearGradient');
+ Object.entries({id:'detail-area',x1:0,y1:0,x2:0,y2:1}).forEach(([k,v])=>gradient.setAttribute(k,v));
+ for(const [offset,opacity] of [['0','0.35'],['1','0.02']]){
+  const stop=document.createElementNS(ns,'stop');
+  Object.entries({offset,'stop-color':'#76b7ff','stop-opacity':opacity}).forEach(([k,v])=>stop.setAttribute(k,v));
+  gradient.appendChild(stop);
+ }
+ defs.appendChild(gradient);
  for(const p of [0,50,100]){
   add('line',{x1:32,x2:354,y1:y(p),y2:y(p),stroke:'#414c59'});
   add('text',{x:28,y:y(p)+3,'font-size':9,fill:'#b8c5d4','text-anchor':'end'},p+'%');
+ }
+ if(detailView==='line'){
+  let segment=[];
+  const flush=()=>{
+   if(segment.length>1)add('path',{d:'M '+x(segment[0].time)+' 120 '+segment.map(p=>'L '+x(p.time)+' '+y(p.pct)).join(' ')+' L '+x(segment[segment.length-1].time)+' 120 Z',fill:'url(#detail-area)'});
+   segment=[];
+  };
+  for(const p of rows){if(segment.length&&p.time-segment[segment.length-1].time>180)flush();segment.push(p);}
+  flush();
  }
  rows.forEach((p,i)=>{
   const prev=rows[i-1];if(!prev||p.time-prev.time>180)return;
@@ -1056,8 +1082,10 @@ function renderBatteryDetail(){
   }
  });
  const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
- add('text',{x:32,y:142,'font-size':10,fill:'#b8c5d4'},clock(start));
- add('text',{x:354,y:142,'font-size':10,fill:'#b8c5d4','text-anchor':'end'},clock(now));
+ for(let i=0;i<4;i++){
+  const t=start+(now-start)*i/3;
+  add('text',{x:x(t),y:142,'font-size':9,fill:'#b8c5d4','text-anchor':i===0?'start':i===3?'end':'middle'},clock(t));
+ }
  svg.onpointerdown=e=>{
   const box=svg.getBoundingClientRect(),t=start+Math.max(0,Math.min(1,((e.clientX-box.left)/box.width*360-32)/322))*(now-start);
   const p=rows.reduce((best,p)=>!best||Math.abs(p.time-t)<Math.abs(best.time-t)?p:best,null);
@@ -1069,7 +1097,18 @@ function renderBatteryDetail(){
   const bar=document.createElementNS(ns,'svg');bar.setAttribute('viewBox','0 0 360 10');
   const rect=(x,w,c)=>{const n=document.createElementNS(ns,'rect');Object.entries({x,y:0,width:w,height:10,rx:2,fill:c}).forEach(([k,v])=>n.setAttribute(k,v));bar.appendChild(n);};
   rect(0,360,'#263447');
-  rows.forEach((p,i)=>{const end=Math.min(rows[i+1]?.time??now,p.time+60,now);if(match(p)&&end>p.time)rect((p.time-start)/Math.max(1,now-start)*360,(end-p.time)/Math.max(1,now-start)*360,color);});
+  const segments=[];
+  rows.forEach((p,i)=>{
+   const end=Math.min(rows[i+1]?.time??now,p.time+60,now);
+   if(!match(p)||end<=p.time)return;
+   const previous=segments[segments.length-1];
+   if(previous&&p.time<=previous.end)previous.end=end;
+   else segments.push({start:p.time,end});
+  });
+  for(const s of segments){
+   const scale=360/Math.max(1,now-start);
+   rect((s.start-start)*scale,Math.max(0.5,(s.end-s.start)*scale-1),color);
+  }
   activity.appendChild(bar);
  }
 }
