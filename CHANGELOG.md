@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.5
+
+- Arrange the dashboard battery info, remaining time, health and current session cards in a Battery Guru-inspired layout.
+- Add a circular battery level indicator and move RAM usage below live measurements.
+- Make summary grid backgrounds transparent between cards.
+
 ## 0.21.4
 
 - Record history every 15 seconds while sampling sensors every second.

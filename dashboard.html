@@ -18,20 +18,43 @@
 <a href="#settings">Settings</a>
 </nav>
 <div id="dashboard-page" class="space-y-4">
-<section class="grid grid-cols-2 gap-3" aria-label="Battery and RAM">
-<div class="dashboard-card min-w-0 rounded-2xl border border-line bg-panel p-4">
-<p class="text-sm text-muted">Battery</p>
-<strong class="mt-1 block text-4xl text-charge sm:text-5xl" id="pct">—</strong>
-<p class="mt-1 text-xs text-muted" id="status">Connecting…</p>
-<p id="charging-speed" class="mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs text-muted" aria-live="polite">—</p>
-<a href="#battery" class="card-link" aria-label="Open battery details"></a>
+<section class="dashboard-card battery-hero border p-4" aria-label="Battery information">
+<div class="flex items-center justify-between gap-2">
+<h2 class="text-base font-semibold">Battery info</h2>
+<p class="rounded-full bg-panel-high px-3 py-1 text-sm text-muted" id="status">Connecting…</p>
 </div>
-<div class="dashboard-card min-w-0 rounded-2xl border border-line bg-panel p-4">
-<p class="text-sm text-muted">RAM Usage</p>
-<b class="mt-1 block text-3xl text-accent sm:text-4xl" id="ram-rss">—</b>
-<p class="mt-1 text-xs text-muted">Battery Rust</p>
-<a href="#memory" class="card-link" aria-label="Open Battery Rust memory details"></a>
-</div></section>
+<div class="battery-hero-body">
+<div class="battery-ring" id="battery-ring">
+<strong class="text-4xl text-charge sm:text-5xl" id="pct">—</strong>
+</div>
+<div class="battery-hero-side">
+<p id="charging-speed" class="mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs text-muted" aria-live="polite">—</p>
+</div>
+</div>
+<a href="#battery" class="card-link" aria-label="Open battery details"></a>
+</section>
+<section class="dashboard-summary" aria-label="Battery summary">
+<div class="dashboard-card summary-remaining">
+<p class="text-sm text-muted">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-accent">—</b>
+<p id="remaining-source" class="mt-1 text-xs text-muted">Recent battery trend</p>
+<div class="measurements mt-3">
+<div class="measurement"><span>Screen on</span><b id="remaining-on">—</b></div>
+<div class="measurement"><span>Screen off</span><b id="remaining-off">—</b></div>
+</div>
+<a href="#history" class="card-link" aria-label="Open battery history"></a>
+</div>
+<div class="dashboard-card summary-health">
+<p class="text-sm text-muted">Battery health</p><b id="dashboard-health" class="mt-2 block text-3xl text-charge">—</b>
+<p id="dashboard-health-source" class="mt-1 text-xs text-muted"></p>
+<a href="#health" class="card-link" aria-label="Open battery health"></a>
+</div>
+<div class="dashboard-card summary-session">
+<p class="text-sm text-muted">Current session</p><b id="session-rate" class="mt-3 block text-2xl text-accent">—</b>
+<p id="session-duration" class="mt-1 text-xs text-muted"></p>
+<p class="mt-3 text-xs text-muted">Observed session rate</p>
+<a href="#session" class="card-link" aria-label="Open current session"></a>
+</div>
+</section>
 <section class="rounded-2xl border border-line bg-panel p-4">
 <div class="flex flex-wrap items-center justify-between gap-2">
 <h2 id="battery-chart-title" class="text-lg font-semibold">Battery · last 24h</h2>
@@ -52,27 +75,6 @@
 <div class="my-2 flex flex-wrap gap-4 text-xs text-muted"><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#91e5bc"></i>Charging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#76b7ff"></i>Discharging</span><span><i class="mr-1 inline-block size-2.5 rounded-full" style="background:#94a3b8"></i>Full / Not charging / Unknown</span></div>
 <div class="chart-readout" id="selection" role="status"></div><div class="min-h-5 text-xs text-muted" id="empty"></div>
 </section>
-<section class="grid grid-cols-2 gap-3">
-<div class="dashboard-card rounded-2xl border border-line bg-panel p-4">
-<p class="text-sm text-muted">Current session</p><b id="session-rate" class="mt-1 block text-2xl text-accent">—</b>
-<p id="session-duration" class="mt-2 text-xs text-muted"></p>
-<a href="#session" class="card-link" aria-label="Open current session"></a>
-</div>
-<div class="dashboard-card rounded-2xl border border-line bg-panel p-4">
-<p class="text-sm text-muted">Battery health</p><b id="dashboard-health" class="mt-1 block text-2xl text-charge">—</b>
-<p id="dashboard-health-source" class="mt-1 text-xs text-muted"></p>
-<a href="#health" class="card-link" aria-label="Open battery health"></a>
-</div>
-<div class="dashboard-card col-span-2 rounded-2xl border border-line bg-panel p-4">
-<p class="text-sm text-muted">Time remaining</p><b id="remaining" class="mt-1 block text-2xl text-accent">—</b>
-<p id="remaining-source" class="mt-2 text-xs text-muted">Recent battery trend</p>
-<div class="measurements mt-2">
-<div class="measurement"><span>Screen on</span><b id="remaining-on">—</b></div>
-<div class="measurement"><span>Screen off</span><b id="remaining-off">—</b></div>
-</div>
-<a href="#history" class="card-link" aria-label="Open battery history"></a>
-</div>
-</section>
 <section class="rounded-2xl border border-line bg-panel p-4" aria-label="Battery measurements">
 <h2 class="mb-3 text-lg font-semibold">Live measurements</h2>
 <div class="measurements">
@@ -89,6 +91,12 @@
 <span id="live-power-range" class="live-range"></span><a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 </div>
 <p class="mt-2 text-xs text-muted">Browser samples update every 5 seconds while this page is open. Each chart uses its own scale.</p>
+</section>
+<section class="dashboard-card border p-4">
+<p class="text-sm text-muted">RAM Usage</p>
+<b class="mt-1 block text-2xl text-accent" id="ram-rss">—</b>
+<p class="mt-1 text-xs text-muted">Battery Rust</p>
+<a href="#memory" class="card-link" aria-label="Open Battery Rust memory details"></a>
 </section>
 <section class="rounded-2xl border border-line bg-panel p-4">
 <h2 class="text-lg font-semibold">Activity · last 24h</h2>
@@ -440,6 +448,7 @@ async function ramUpdate(){try{
 async function update(){try{
 const r=await fetch('/api'),v=await r.json();
 document.getElementById('pct').textContent=v.percent===null?'—':v.percent+'%';
+document.getElementById('battery-ring').style.setProperty('--level',Math.max(0,Math.min(100,Number(v.percent)||0))+'%');
 document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Fast charging',Normal:'Normal charging',Slow:'Slow charging','Not charging':'Not charging',Unknown:'Charging speed unknown'};
