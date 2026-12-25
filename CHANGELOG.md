@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.48
+
+- Fix duplicate JavaScript declaration that prevented the dashboard from loading.
+- Check dashboard JavaScript syntax before building releases.
+
 ## 0.21.47
 
 - Collect live battery and USB power samples in the daemon's RAM buffer.

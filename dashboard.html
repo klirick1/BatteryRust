@@ -1259,7 +1259,6 @@ function renderMetric(){
  };
  chart.onpointerdown=select;
  chart.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
- const key={'metric-temp':'temperature','metric-current':'current','metric-voltage':'voltage','metric-power':'power'}[location.hash.slice(1)];
  const summary=metricStats?.[key];
  for(const [id,field] of [['average','average'],['minimum','min'],['maximum','max']]){
   const value=summary?.[field];stat(id,Number.isFinite(value)?value.toFixed(2)+' '+metric.unit:'—');
