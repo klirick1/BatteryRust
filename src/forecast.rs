@@ -1,0 +1,114 @@
+// Forecasts use the same sampled history that is persisted to history.csv.
+#[derive(Clone, Debug)]
+struct Point {
+    time: u64,
+    pct: i64,
+    status: String,
+    screen: String,
+}
+
+#[derive(Default)]
+pub struct Forecasts {
+    points: Vec<Point>,
+}
+
+impl Forecasts {
+    pub fn load(previous: &str, current: &str) -> Self {
+        let mut result = Self::default();
+        for path in [previous, current] {
+            if let Ok(contents) = std::fs::read_to_string(path) {
+                for line in contents.lines() {
+                    let fields: Vec<_> = line.split(',').collect();
+                    if fields.len() < 6 { continue; }
+                    result.record(fields[0].parse().unwrap_or(0), fields[1].parse().ok(),
+                        fields[5], fields.get(6).copied().unwrap_or("Unknown"));
+                }
+            }
+        }
+        result
+    }
+
+    pub fn record(&mut self, time: u64, pct: Option<i64>, status: &str, screen: &str) {
+        let Some(pct) = pct.filter(|v| (0..=100).contains(v)) else { return };
+        if time == 0 || self.points.last().map_or(false, |p| time <= p.time) { return; }
+        self.points.push(Point { time, pct, status: status.to_owned(), screen: screen.to_owned() });
+        // Retain at most 48 hours of 15-second samples, including status transitions.
+        let cutoff = time.saturating_sub(172_800);
+        let first = self.points.partition_point(|p| p.time < cutoff).max(self.points.len().saturating_sub(16_000));
+        if first > 0 { self.points.drain(..first); }
+    }
+
+    pub fn json(&self, now: u64) -> String {
+        let Some(last) = self.points.last() else { return unavailable("Learning") };
+        if now.saturating_sub(last.time) > 180 || last.time > now { return unavailable("Unavailable"); }
+        if last.status == "Full" || (last.status == "Charging" && last.pct == 100) { return unavailable("Full"); }
+        let charging = last.status == "Charging";
+        if !charging && last.status != "Discharging" { return unavailable("Unavailable"); }
+        let mut start = self.points.len() - 1;
+        while start > 0 {
+            let (a, b) = (&self.points[start-1], &self.points[start]);
+            if a.time < now.saturating_sub(21_600) || b.time-a.time > 180 || a.status != last.status
+                || (charging && a.pct > b.pct) || (!charging && a.pct < b.pct) { break; }
+            start -= 1;
+        }
+        let first = &self.points[start];
+        let elapsed = last.time - first.time;
+        let change = (last.pct - first.pct).abs();
+        if change < 2 || elapsed < 900 { return unavailable("Learning"); }
+        let rate = elapsed as f64 / change as f64;
+        let mut remaining = if charging { (100-last.pct) as f64 * rate } else { last.pct as f64 * rate };
+        if charging {
+            let mut seconds = 0;
+            let mut delta = 0;
+            for pair in self.points[start..].windows(2) {
+                if pair[0].pct >= 80 && pair[1].pct > pair[0].pct {
+                    seconds += pair[1].time-pair[0].time;
+                    delta += pair[1].pct-pair[0].pct;
+                }
+            }
+            let high = if delta >= 2 && seconds >= 900 {
+                (seconds as f64 / delta as f64).clamp(rate, rate*3.0)
+            } else { rate*1.5 };
+            remaining = (80-last.pct).max(0) as f64 * rate + (100-last.pct.max(80)) as f64 * high;
+        }
+        let screen = |name: &str| {
+            let (mut seconds, mut delta) = (0u64, 0i64);
+            for pair in self.points[start..].windows(2) {
+                if pair[0].screen == name {
+                    seconds += pair[1].time-pair[0].time;
+                    delta += (pair[1].pct-pair[0].pct).abs();
+                }
+            }
+            if seconds >= 300 && delta >= 2 {
+                format!("{:.0}", (if charging {100-last.pct} else {last.pct}) as f64 * seconds as f64 / delta as f64)
+            } else { "null".into() }
+        };
+        format!("{{\"state\":\"Ready\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{},\"screen_off_seconds\":{},\"time\":now,\"percent\":{},\"projected_percent\":{:.3}}}",
+            screen("On"), screen("Off"), last.pct,
+            if charging { last.pct as f64 + (100-last.pct) as f64 * (remaining.min(21600.0)/remaining) }
+            else { last.pct as f64 * (1.0-remaining.min(21600.0)/remaining) })
+    }
+}
+
+fn unavailable(state: &str) -> String {
+    format!("{{\"state\":\"{state}\",\"remaining_seconds\":null,\"screen_on_seconds\":null,\"screen_off_seconds\":null}}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn forecast_requires_continuous_samples() {
+        let mut f = Forecasts::default();
+        f.record(1000, Some(80), "Discharging", "On");
+        f.record(1900, Some(77), "Discharging", "On");
+        assert!(f.json(1900).contains("Learning"));
+    }
+    #[test]
+    fn forecast_from_recorded_history() {
+        let mut f = Forecasts::default();
+        for i in 0..=60 { f.record(1000+i*15, Some(80-(i/20) as i64), "Discharging", "On"); }
+        assert!(f.json(1900).contains("Ready"));
+        assert!(f.json(2200).contains("Unavailable"));
+    }
+}

@@ -1,7 +1,7 @@
 id=battery_rust
 name=Battery Rust
-version=0.21.43
-versionCode=95
+version=0.21.44
+versionCode=96
 author=Local
 description=Local battery monitoring for X00TD.
 updateJson=https://raw.githubusercontent.com/klirick1/BatteryRust/main/update.json

@@ -1,6 +1,8 @@
 use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, process::{Command, Stdio}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
+mod forecast;
+mod session_stats;
 
 const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
@@ -644,6 +646,8 @@ fn run() {
     let mut power_enabled = true;
     let mut previous_status = String::new();
     let mut tracker = ChargeTracker::load();
+    let mut forecasts = forecast::Forecasts::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
+    let mut sessions = session_stats::Sessions::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut charging_speed = ChargingSpeed::default();
     let android_speed = start_android_speed_reader();
     loop {
@@ -697,6 +701,8 @@ fn run() {
             if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{DATA}/history.csv")) {
                 let screen = screen_state();
                 let counter = number("charge_counter").filter(|v| *v > 0 && *v <= 30_000_000);
+                forecasts.record(now, pct, &status, &screen);
+                sessions.record(now, pct, current, voltage, temp, &status, &screen);
                 let _ = writeln!(f, "{now},{},{},{},{},{status},{screen},{}", opt(pct), opt(temp), opt(current), opt(voltage), opt(counter));
             }
             if fs::metadata(format!("{DATA}/history.csv")).map_or(false, |m| m.len() > 2_000_000) {
@@ -760,6 +766,12 @@ fn run() {
                     ("application/json", ram_json())
                 } else if req.starts_with("GET /health ") {
                     ("application/json", health_json(&tracker))
+                } else if req.starts_with("GET /forecast ") {
+                    ("application/json", forecasts.json(now))
+                } else if req.starts_with("GET /session?") || req.starts_with("GET /session ") {
+                    let gap = req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
+                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 180|600|1800)).unwrap_or(180);
+                    ("application/json", sessions.json(gap))
                 } else if req.starts_with("GET /dashboard.css ") {
                     ("text/css", include_str!("../dashboard.css").to_owned())
                 } else if req.starts_with("GET /history ") {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.44
+
+- Calculate battery forecasts and current session statistics in the background daemon.
+- Serve forecast and session summaries to the dashboard through local APIs.
+
 ## 0.21.43
 
 - Remove the Battery Info chart area fill to match the page background.

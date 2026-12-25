@@ -987,63 +987,34 @@ function draw(){
 }
 // Project only a recent, continuous run. Charging above 80% uses observed
 // high-level rates when available, with a bounded taper fallback.
+let daemonForecast=null;
 function batteryForecast(samples,now){
- const last=samples[samples.length-1];
- if(!last||now-last.time>180||!['Charging','Discharging'].includes(last.status))return null;
- const charging=last.status==='Charging';
- if(charging?last.pct>=100:last.pct<=0)return null;
- let i=samples.length-1;
- while(i>0){
-  const a=samples[i-1],b=samples[i];
-  if(a.time<now-21600||a.status!==last.status||b.time-a.time>180||
-     (charging?a.pct>b.pct:a.pct<b.pct))break;
-  i--;
- }
- const first=samples[i],elapsed=last.time-first.time,change=Math.abs(last.pct-first.pct);
- if(change<2||elapsed<900)return null;
- const perPercent=elapsed/change;
- let remaining=(charging?100-last.pct:last.pct)*perPercent;
- if(charging){
-  let highSeconds=0,highChange=0;
-  for(let j=i+1;j<samples.length;j++){
-   const a=samples[j-1],b=samples[j];
-   if(a.pct>=80&&b.pct>a.pct){highSeconds+=b.time-a.time;highChange+=b.pct-a.pct;}
-  }
-  const highRate=highChange>=2&&highSeconds>=900
-   ?Math.max(perPercent,Math.min(perPercent*3,highSeconds/highChange)):perPercent*1.5;
-  remaining=Math.max(0,80-last.pct)*perPercent+(100-Math.max(80,last.pct))*highRate;
- }
- const horizon=Math.min(remaining,21600);
- if(!Number.isFinite(horizon)||horizon<=0)return null;
- return {time:now+horizon,pct:charging?Math.min(100,last.pct+(100-last.pct)*horizon/remaining):
-  Math.max(0,last.pct*(1-horizon/remaining)),remaining,charging};
+ const f=daemonForecast;
+ if(!f||f.state!=='Ready'||now-f.time>180||!Number.isFinite(f.remaining_seconds))return null;
+ return {time:f.time+Math.min(f.remaining_seconds,21600),pct:f.projected_percent,
+  remaining:f.remaining_seconds,charging:f.charging};
+}
+async function forecastUpdate(){
+ try{
+  const r=await fetch('/forecast',{cache:'no-store'});
+  if(!r.ok)throw Error();
+  daemonForecast=await r.json();
+ }catch(e){daemonForecast=null;}
+ remainingEstimate();renderBatteryDetail();draw();
 }
 function remainingEstimate(){
  const target=document.getElementById('remaining');
  const source=document.getElementById('remaining-source');
  const on=document.getElementById('remaining-on'),off=document.getElementById('remaining-off');
  on.textContent='—';off.textContent='—';
- const recent=points.filter(p=>p.time>=Date.now()/1000-6*3600);
- const last=recent[recent.length-1];
- source.textContent='Recent battery trend';
- if(!last||Date.now()/1000-last.time>180){target.textContent='—';source.textContent='No recent samples';return;}
- if(last.status==='Full'||last.pct===100){target.textContent='Full';source.textContent='Battery level is full';return;}
- const charging=last.status==='Charging';
- if(!charging&&last.status!=='Discharging'){target.textContent='—';source.textContent='Battery is not charging or discharging';return;}
- let start=last;
- for(let i=recent.length-2;i>=0;i--){
-  const p=recent[i];
-  if(p.status!==last.status||start.time-p.time>180||(charging?p.pct>start.pct:p.pct<start.pct))break;
-  start=p;
- }
- const change=charging?last.pct-start.pct:start.pct-last.pct, elapsed=last.time-start.time;
- source.textContent=charging?'Estimated time to full · recent charging rate':'Estimated time to empty · recent discharge rate';
- if(change<2||elapsed<900){target.textContent='Learning';source.textContent+=' · more samples needed';return;}
- const seconds=(charging?100-last.pct:last.pct)*elapsed/change;
- target.textContent=durationText(seconds);
- const rates=screenRates(recent.filter(p=>p.time>=start.time&&p.time<=last.time),last.status);
- const estimate=s=>s.seconds>=300&&s.delta>=2?durationText((charging?100-last.pct:last.pct)*s.seconds/s.delta):'Learning';
- on.textContent=estimate(rates.On);off.textContent=estimate(rates.Off);
+ const f=daemonForecast;
+ source.textContent='Estimate from background logging';
+ if(!f){target.textContent='—';source.textContent='Forecast unavailable';return;}
+ if(f.state==='Full'){target.textContent='Full';return;}
+ if(f.state!=='Ready'){target.textContent=f.state==='Learning'?'Learning':'—';return;}
+ target.textContent=durationText(f.remaining_seconds);
+ on.textContent=Number.isFinite(f.screen_on_seconds)?durationText(f.screen_on_seconds):'Learning';
+ off.textContent=Number.isFinite(f.screen_off_seconds)?durationText(f.screen_off_seconds):'Learning';
 }
 let detailPeriod='day',detailView='line',detailSelectedTime=null;
 document.getElementById('estimate-info-toggle').addEventListener('click',e=>{
@@ -1171,53 +1142,39 @@ const durationText=s=>{
  const minutes=Math.floor(s/60),hours=Math.floor(minutes/60),rest=minutes%60;
  return hours?(hours+'h'+(rest?' '+rest+'m':'')):minutes?minutes+'m':Math.floor(s)+'s';
 };
-function sessionSummary(){
- const groups=sessionGroups(points), g=groups[groups.length-1];
- const put=(id,v)=>document.getElementById(id).textContent=v;
- const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off','session-unknown','rate-on','rate-off'];
- if(!g||Date.now()/1000-g.rows[g.rows.length-1].time>180){
-  [...ids,'dashboard-session-delta','dashboard-session-charge','dashboard-screen-on','dashboard-screen-off','dashboard-session-power','session-average-power'].forEach(id=>put(id,'—'));
-  updateSessionBar(0,0,0);return;
+let sessionData=null;
+async function sessionSummary(){
+ const gap=sessionGap;
+ try{
+  const r=await fetch('/session?gap='+gap,{cache:'no-store'});
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  if(gap!==sessionGap)return;
+  sessionData=data;
+ }catch(e){sessionData=null;}
+ const g=sessionData,put=(id,v)=>{document.getElementById(id).textContent=v;};
+ const ids=['session-rate','session-duration','session-time','session-delta','session-mah','session-percent-rate','session-on','session-off','session-unknown','rate-on','rate-off','dashboard-session-delta','dashboard-session-charge','dashboard-screen-on','dashboard-screen-off','dashboard-session-power','session-average-power','charge-on','charge-off'];
+ if(!g||!g.available){ids.forEach(id=>put(id,'—'));updateSessionBar(0,0,0);return;}
+ const rate=Number.isFinite(g.rate)?g.rate.toFixed(1)+'%/h':'Learning';
+ const power=Number.isFinite(g.average_watts)?g.average_watts.toFixed(1)+' W':'—';
+ const mah=Number.isFinite(g.mah)?Math.round(g.mah)+' mAh':'—';
+ put('dashboard-session-label',g.charging?'Charged':'Used');
+ put('dashboard-session-delta',(g.delta>0?'+':'')+g.delta+'%');
+ put('dashboard-session-charge',mah==='—'?'—':mah+' estimated');
+ put('dashboard-session-power',power);put('session-average-power',power);
+ put('session-rate',rate);put('session-percent-rate',rate);
+ put('session-duration',durationText(g.seconds));put('session-time',durationText(g.seconds));
+ put('session-delta',g.first_pct+'% → '+g.last_pct+'%');put('session-mah',mah);
+ const screen=g.on+g.off>0;
+ for(const [name,t] of [['on',g.on],['off',g.off]]){
+  const value=screen?durationText(t):'Unavailable';
+  put('dashboard-screen-'+name,value);put('session-'+name,value);
+  const rate=g[name+'_rate'];
+  put('rate-'+name,Number.isFinite(rate)?rate.toFixed(1)+'%/h':'Insufficient data');
+  const charge=g[name+'_mah'],coverage=g[name+'_coverage'];
+  put('charge-'+name,Number.isFinite(charge)?Math.round(charge)+' mAh · '+durationText(coverage):'Unavailable');
  }
- const rows=g.rows,first=rows[0],last=rows[rows.length-1],seconds=last.time-first.time;
- const delta=last.pct-first.pct, rate=seconds>=60?(delta*3600/seconds):NaN;
- put('dashboard-session-delta',(delta>0?'+':'')+delta+'%');
- put('dashboard-session-label',g.status==='Charging'?'Charged':g.status==='Discharging'?'Used':'Change');
- let mah=0, known=0, on=0, off=0, unknown=0, wattSeconds=0, powerSeconds=0;
- for(let i=1;i<rows.length;i++){
-  const a=rows[i-1],b=rows[i],dt=b.time-a.time;
-  if(dt<=0||dt>180)continue;
-  if(Number.isFinite(a.current)&&Number.isFinite(b.current)){mah+=(a.current+b.current)*0.5*dt/3600;known+=dt;}
-  if([a.current,b.current,a.voltage,b.voltage].every(Number.isFinite)){
-   wattSeconds+=(a.current*a.voltage+b.current*b.voltage)*0.5*dt/1000;powerSeconds+=dt;
-  }
-  if(a.screen==='On'){on+=dt;}else if(a.screen==='Off'){off+=dt;}else{unknown+=dt;}
- }
- const rateText=Number.isFinite(rate)?Math.abs(rate).toFixed(1)+'%/h':'Learning';
- const averagePower=powerSeconds>0?(wattSeconds/powerSeconds).toFixed(1)+' W':'—';
- put('dashboard-session-power',averagePower);put('session-average-power',averagePower);
- put('session-rate',rateText);put('session-duration',durationText(seconds));
- put('dashboard-session-charge',known>0?Math.round(mah)+' mAh estimated':'—');
- put('dashboard-screen-on',on+off>0?durationText(on):'Unavailable');
- put('dashboard-screen-off',on+off>0?durationText(off):'Unavailable');
- updateSessionBar(on,off,unknown);
- put('session-time',durationText(seconds));put('session-delta',first.pct+'% → '+last.pct+'%');
- put('session-mah',known>0?Math.round(mah)+' mAh':'—');put('session-percent-rate',rateText);
- put('session-on',on+off>0?durationText(on):'Unavailable');
- put('session-off',on+off>0?durationText(off):'Unavailable');
- put('session-unknown',durationText(unknown));
- const rates=screenRates(rows);
- const screenRate=s=>s.seconds>=60?(s.delta*3600/s.seconds).toFixed(1)+'%/h':'Insufficient data';
- put('rate-on',screenRate(rates.On));put('rate-off',screenRate(rates.Off));
- const charge={On:0,Off:0},coverage={On:0,Off:0};
- for(let i=1;i<rows.length;i++){
-  const a=rows[i-1],b=rows[i],dt=b.time-a.time;
-  if(dt<=0||dt>180||!Object.hasOwn(charge,a.screen)||!Number.isFinite(a.current)||!Number.isFinite(b.current))continue;
-  charge[a.screen]+=(a.current+b.current)*0.5*dt/3600;coverage[a.screen]+=dt;
- }
- for(const state of ['On','Off']){
-  put('charge-'+state.toLowerCase(),coverage[state]>0?Math.round(charge[state])+' mAh · '+durationText(coverage[state]):'Unavailable');
- }
+ put('session-unknown',durationText(g.unknown));updateSessionBar(g.on,g.off,g.unknown);
 }
 function updateSessionBar(on,off,unknown){
  const total=on+off+unknown;
@@ -1437,7 +1394,7 @@ async function historyLoad(){try{
  if(!document.getElementById('metric-page').hidden)renderMetric();
  draw();
 }catch(e){document.getElementById('history-updated').textContent='History update failed';document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(updateHistoryAge,1000);
+loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();forecastUpdate();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(forecastUpdate,30000);setInterval(updateHistoryAge,1000);
 </script>
 </body>
 </html>
