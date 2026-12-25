@@ -554,7 +554,7 @@ const speed=document.getElementById('charging-speed');
 const labels={Fast:'Fast charging',Normal:'Normal charging',Slow:'Slow charging','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.textContent=(labels[v.charging_speed]||'Charging speed unknown')+(v.status==='Charging'&&Number.isFinite(v.charging_speed_watts)?' · '+v.charging_speed_watts.toFixed(1)+' W est.':'');
 speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
-speed.title='Estimated from the last 10 battery-side power samples. Charger input power may differ.';
+speed.title=v.charging_speed_source==='Android'?'Charging speed reported by Android. Watts are estimated battery-side power.':'Speed estimated from battery-side power. Charger input power may differ.';
 const phase=document.getElementById('charging-phase');
 phase.textContent=v.status==='Charging'?(v.charging_phase||'Unknown'):'Not charging';
 const detail=(id,value)=>{document.getElementById('detail-'+id).textContent=value};

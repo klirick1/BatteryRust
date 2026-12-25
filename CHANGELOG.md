@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.17
+
+- Prefer Android SystemUI charging speed, refreshed every 60 seconds.
+- Keep battery-side watt estimates separate and fall back to power-based speed when Android status is unavailable.
+
 ## 0.21.16
 
 - Prefer charging-session health estimates at moderate or higher confidence.
