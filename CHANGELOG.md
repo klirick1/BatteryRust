@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.29
+
+- Add line and bar controls to the Battery Info detail chart.
+- Add time labels to the detail chart.
+
 ## 0.21.28
 
 - Add a dedicated Battery Info detail page with interactive history and activity timelines.
