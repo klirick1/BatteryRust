@@ -5,6 +5,7 @@ struct Sample {
     current: Option<i64>,
     voltage: Option<i64>,
     temp: Option<i64>,
+    counter: Option<i64>,
     status: String,
     screen: String,
 }
@@ -13,6 +14,60 @@ struct Sample {
 pub struct Sessions { samples: Vec<Sample> }
 
 impl Sessions {
+    pub fn record_counter(&mut self, time: u64, counter: Option<i64>) {
+        if let Some(s)=self.samples.last_mut().filter(|s| s.time==time) { s.counter=counter; }
+    }
+    pub fn groups_json(&self, gap: u64) -> String {
+        let mut groups: Vec<Vec<&Sample>>=Vec::new();
+        let mut active=false;
+        for s in &self.samples {
+            if !matches!(s.status.as_str(), "Charging"|"Discharging") { active=false; continue; }
+            let same=active && groups.last().and_then(|g| g.last()).map_or(false, |p|
+                p.status==s.status && s.time-p.time<=gap);
+            if !same { groups.push(Vec::new()); }
+            groups.last_mut().unwrap().push(s); active=true;
+        }
+        let n=|v: Option<f64>| v.map_or_else(|| "null".into(), |x| format!("{x:.4}"));
+        let result: Vec<_>=groups.iter().rev().take(100).map(|g| {
+            let first=g[0]; let last=g[g.len()-1];
+            let average=|get: fn(&Sample)->Option<f64>| {
+                let values: Vec<_>=g.iter().filter_map(|s| get(s)).collect();
+                if values.is_empty() { None } else { Some(values.iter().sum::<f64>()/values.len() as f64) }
+            };
+            let power=|s: &Sample| s.current.zip(s.voltage).filter(|(i,v)|
+                (-20_000_000..=20_000_000).contains(i) && (1_000_000..=6_000_000).contains(v))
+                .map(|(i,v)| (i as f64*v as f64).abs()/1e12);
+            let max_power=g.iter().filter_map(|s| power(s)).reduce(f64::max);
+            let max_temp=g.iter().filter_map(|s| s.temp).max().map(|v| v as f64/10.0);
+            let mut mah=0.0; let mut seconds=0u64;
+            let mut bands=[(0u64,0i64);10];
+            for pair in g.windows(2) {
+                let (a,b)=(pair[0],pair[1]); let dt=b.time-a.time;
+                if dt>180 { continue; }
+                if let (Some(i),Some(j))=(a.current,b.current) {
+                    if (-20_000_000..=20_000_000).contains(&i) && (-20_000_000..=20_000_000).contains(&j) {
+                        mah+=( (i as f64).abs()+(j as f64).abs())*0.5*dt as f64/3_600_000.0;
+                        seconds+=dt;
+                        let band=(a.pct as usize/10).min(9);
+                        bands[band].0+=dt; bands[band].1+=(b.pct-a.pct).abs();
+                    }
+                }
+            }
+            let ranges: Vec<_>=bands.iter().enumerate().filter(|(_, (t,d))| *t>=60 && *d>0)
+                .map(|(i,(t,d))| format!("{{\"low\":{},\"rate\":{:.3}}}",i*10,*d as f64*3600.0/ *t as f64)).collect();
+            // Bound chart payload for very long sessions, retaining endpoints.
+            let stride=(g.len()/240).max(1);
+            let mut chart: Vec<_>=g.iter().step_by(stride).map(|s| format!("{{\"time\":{},\"pct\":{}}}",s.time,s.pct)).collect();
+            if (g.len()-1)%stride!=0 { chart.push(format!("{{\"time\":{},\"pct\":{}}}",last.time,last.pct)); }
+            let counter=first.counter.zip(last.counter).map(|(a,b)| (b as f64-a as f64).abs()/1000.0);
+            format!("{{\"status\":\"{}\",\"start\":{},\"end\":{},\"first_pct\":{},\"last_pct\":{},\"count\":{},\"avg_current\":{},\"avg_power\":{},\"avg_temp\":{},\"peak_power\":{},\"peak_temp\":{},\"mah\":{},\"counter\":{},\"bands\":[{}],\"chart\":[{}]}}",
+                first.status,first.time,last.time,first.pct,last.pct,g.len(),
+                n(average(|s| s.current.filter(|i| (-20_000_000..=20_000_000).contains(i)).map(|i| (i as f64).abs()/1000.0))),
+                n(average(power)),n(average(|s| s.temp.map(|t| t as f64/10.0))),n(max_power),n(max_temp),
+                n((seconds>0).then_some(mah)),n(counter),ranges.join(","),chart.join(","))
+        }).collect();
+        format!("[{}]",result.join(","))
+    }
     // Bucket longer ranges to keep chart responses small. Keep the latest
     // observation in each bucket and preserve invalid readings as null.
     pub fn series_json(&self, now: u64, range: u64) -> String {
@@ -80,6 +135,9 @@ impl Sessions {
                     if f.len() < 6 { continue; }
                     s.record(f[0].parse().unwrap_or(0), f[1].parse().ok(), f[3].parse().ok(),
                         f[4].parse().ok(), f[2].parse().ok(), f[5], f.get(6).copied().unwrap_or("Unknown"));
+                    if let Some(last)=s.samples.last_mut() {
+                        if last.time==f[0].parse::<u64>().unwrap_or(0) { last.counter=f.get(7).and_then(|v| v.parse().ok()); }
+                    }
                 }
             }
         }
@@ -88,7 +146,7 @@ impl Sessions {
     pub fn record(&mut self, time: u64, pct: Option<i64>, current: Option<i64>, voltage: Option<i64>, temp: Option<i64>, status: &str, screen: &str) {
         let Some(pct) = pct.filter(|v| (0..=100).contains(v)) else { return };
         if time == 0 || self.samples.last().map_or(false, |s| time <= s.time) { return; }
-        self.samples.push(Sample { time, pct, current, voltage, temp, status: status.into(), screen: screen.into() });
+        self.samples.push(Sample { time, pct, current, voltage, temp, counter:None, status: status.into(), screen: screen.into() });
         if self.samples.len() > 16000 { self.samples.drain(..1000); }
     }
     pub fn json(&self, gap: u64) -> String {

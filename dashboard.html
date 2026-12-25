@@ -351,6 +351,7 @@ function navigate(){
  window.scrollTo(0,0);
  if(page==='metric')renderMetric();
  if(page==='battery')renderBatteryDetail();
+ if(typeof pollingReady!=='undefined' && pollingReady)pollVisible(true);
 }
 window.addEventListener('hashchange',navigate);
 const checkUpdateButton=document.getElementById('check-update');
@@ -645,7 +646,7 @@ document.getElementById('power-battery-current').textContent=fmt(v.current_ua,10
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
-liveHistoryUpdate();
+if(!document.getElementById('dashboard-page').hidden)pollTask('live',liveHistoryUpdate);
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
 const liveMetrics={'live-chart':[],'live-usb-chart':[]};
 async function liveHistoryUpdate(){
@@ -717,7 +718,8 @@ gapSelect.value=String(sessionGap);
 gapSelect.addEventListener('change',()=>{
  sessionGap=Number(gapSelect.value);
  try{localStorage.setItem('battery-rust-session-gap',String(sessionGap));}catch(e){}
- historyList();sessionSummary();
+ if(!document.getElementById('history-page').hidden)historyGroupsUpdate();
+ sessionSummary();
 });
 document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click',()=>{
  chartPeriod=b.dataset.period;
@@ -736,27 +738,6 @@ document.querySelectorAll('[data-chart-view]').forEach(button=>button.addEventLi
  });
  draw();
 }));
-function screenRates(rows,status){
- const states={On:{delta:0,seconds:0},Off:{delta:0,seconds:0},Unknown:{delta:0,seconds:0}};
- for(let i=1;i<rows.length;i++){
-  const a=rows[i-1],b=rows[i],dt=b.time-a.time,delta=b.pct-a.pct;
-  if(dt<=0||dt>180||Math.abs(delta)>5||a.status!==b.status||(status&&b.status!==status))continue;
-  if((b.status==='Charging'&&delta<0)||(b.status==='Discharging'&&delta>0))continue;
-  const state=states[a.screen]||states.Unknown;
-  state.seconds+=dt;state.delta+=Math.abs(delta);
- }
- return states;
-}
-function dayTotals(rows){
- let charged=0,used=0;
- for(let i=1;i<rows.length;i++){
-  const a=rows[i-1],b=rows[i],dt=b.time-a.time,delta=b.pct-a.pct;
-  if(dt<=0||dt>180||Math.abs(delta)>5)continue;
-  if(delta>0&&b.status==='Charging')charged+=delta;
-  if(delta<0&&b.status==='Discharging')used-=delta;
- }
- return {charged,used};
-}
 function activityTimeline(rows){
  const container=document.getElementById('activity-timeline');
  if(!container)return;
@@ -878,13 +859,12 @@ function draw(){
  el('text',{x:40,y:133,fill:'#b8c5d4','font-size':10},time(first));
  el('text',{x:346,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(plotEnd));
  if(forecast)el('text',{x:x(end)-2,y:133,fill:'#b8c5d4','font-size':10,'text-anchor':'end'},time(end));
- const totals=dayTotals(rows);
  const daily=daemonActivity||{used:0,charged:0};
  heroTimeline(points,now);
  heroSpark(points,now);
  document.getElementById('hero-used').textContent='−'+daily.used+'%';
  document.getElementById('hero-charged').textContent='+'+daily.charged+'%';
- document.getElementById('day-totals').textContent='Charged +'+totals.charged+'% · Used −'+totals.used+'% (observed)';
+ document.getElementById('day-totals').textContent='Charged +'+daily.charged+'% · Used −'+daily.used+'% (24h observed)';
  document.getElementById('forecast-note').textContent='';
  if(chartMode==='bar'){
   const bins=new Map(), interval=15*60;
@@ -1225,12 +1205,14 @@ function renderMetric(){
  const time=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  add('text',{x:48,y:160,fill:'#aab9cd','font-size':10},time(end-metricRange));
  add('text',{x:346,y:160,fill:'#aab9cd','font-size':10,'text-anchor':'end'},time(end));
- // Missing readings and long recording gaps must not appear as measured lines.
+ // Bucket timestamps can be farther apart than raw samples. Allow one
+ // bucket plus the raw recording gap before breaking the line.
+ const maxSeriesGap=Math.max(180,Math.floor(metricRange/120)+180);
  const segments=[];let segment=[];
  for(const p of metricSeries.filter(p=>p.time>=end-metricRange&&p.time<=end)){
   const value=p[key];
   if(!Number.isFinite(value)){if(segment.length)segments.push(segment);segment=[];continue;}
-  if(segment.length&&p.time-segment[segment.length-1].time>180){segments.push(segment);segment=[];}
+  if(segment.length&&p.time-segment[segment.length-1].time>maxSeriesGap){segments.push(segment);segment=[];}
   segment.push({time:p.time,value});
  }
  if(segment.length)segments.push(segment);
@@ -1269,16 +1251,13 @@ let historyFilter='All';
 document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
  historyFilter=button.dataset.filter;historyList();
 }));
-function sessionGroups(rows){
- const groups=[];let group=null;
- rows.forEach(p=>{
-  if(!['Charging','Discharging'].includes(p.status)){group=null;return;}
-  if(!group||group.status!==p.status||p.time-group.rows[group.rows.length-1].time>sessionGap){
-   group={status:p.status,rows:[]};groups.push(group);
-  }
-  group.rows.push(p);
- });
- return groups;
+let historyGroups=[];
+async function historyGroupsUpdate(){
+ const gap=sessionGap;
+ try{const r=await fetch('/history-groups?gap='+gap,{cache:'no-store'});if(!r.ok)throw Error();
+  const data=await r.json();if(gap!==sessionGap)return;historyGroups=data;
+  if(!document.getElementById('history-page').hidden)historyList();
+ }catch(e){historyGroups=[];}
 }
 function sessionChart(rows){
  const chart=document.createElementNS(ns,'svg');
@@ -1318,57 +1297,26 @@ function historyList(){
   b.setAttribute('aria-pressed',String(b.dataset.filter===historyFilter));
   b.className='rounded-lg px-3 py-2 text-sm '+(b.dataset.filter===historyFilter?'bg-sky-700':'bg-panel-high');
  });
- const groups=sessionGroups(points).filter(g=>historyFilter==='All'||g.status===historyFilter);
+ const groups=historyGroups.filter(g=>historyFilter==='All'||g.status===historyFilter);
  if(!groups.length){list.textContent='No recorded sessions yet.';return;}
- groups.slice(-100).reverse().forEach(g=>{
-  const rows=g.rows,first=rows[0],last=rows[rows.length-1];
-  const row=document.createElement('details');
-  row.dataset.start=String(first.time);
+ const fmtValue=(v,unit,n=1)=>Number.isFinite(v)?v.toFixed(n)+' '+unit:'—';
+ groups.forEach(g=>{
+  const row=document.createElement('details');row.dataset.start=String(g.start);
   row.className='rounded-xl bg-panel-high p-3 text-sm';
-  const summary=document.createElement('summary');
-  summary.className='cursor-pointer';
+  const summary=document.createElement('summary');summary.className='cursor-pointer';
   const heading=document.createElement('span');heading.className='session-heading inline-flex';
-  heading.textContent=g.status+' · '+first.pct+'% → '+last.pct+'%';
-  const minutes=Math.round((last.time-first.time)/60);
-  if(rows.length<3||minutes<2){
-   const badge=document.createElement('span');badge.className='session-badge';badge.textContent='Short observation';heading.appendChild(badge);
-  }
+  heading.textContent=g.status+' · '+g.first_pct+'% → '+g.last_pct+'%';
+  const minutes=Math.round((g.end-g.start)/60);
+  if(g.count<3||minutes<2){const badge=document.createElement('span');badge.className='session-badge';badge.textContent='Short observation';heading.appendChild(badge);}
   summary.appendChild(heading);
   const meta=document.createElement('span');meta.className='session-meta';
-  const duration=minutes>0?Math.floor(minutes/60)+'h '+(minutes%60)+'m':'Under 1 min';
-  meta.textContent=new Date(first.time*1000).toLocaleString()+' · '+duration+' observed';
-  summary.appendChild(meta);
-  row.appendChild(summary);
-  const info=document.createElement('p');info.className='mt-2 text-xs text-muted';
-  const avg=key=>{const a=rows.map(p=>p[key]).filter(Number.isFinite);return a.length?a.reduce((s,v)=>s+v,0)/a.length:null;};
-  const temp=avg('temp'),current=avg('current'),power=avg('power');
-  info.textContent='Average · '+(current===null?'—':current.toFixed(0)+' mA')+' · '+(power===null?'—':power.toFixed(1)+' W')+' · '+(temp===null?'—':(temp/10).toFixed(1)+' °C');
-  row.appendChild(info);
-  const finite=key=>rows.map(p=>p[key]).filter(Number.isFinite);
-  const powers=finite('power'),temps=finite('temp');
-  const maxPower=powers.length?Math.max(...powers).toFixed(1)+' W':'—';
-  const maxTemp=temps.length?(Math.max(...temps)/10).toFixed(1)+' °C':'—';
-  let mah=0,seconds=0;
-  const buckets=new Map();
-  for(let i=1;i<rows.length;i++){
-   const a=rows[i-1],b=rows[i],dt=b.time-a.time;
-   if(dt<=0||dt>180||!Number.isFinite(a.current)||!Number.isFinite(b.current))continue;
-   mah+=(a.current+b.current)*0.5*dt/3600;seconds+=dt;
-   const bucket=Math.min(9,Math.floor(a.pct/10))*10;
-   const entry=buckets.get(bucket)||{seconds:0,change:0};
-   entry.seconds+=dt;entry.change+=Math.abs(b.pct-a.pct);buckets.set(bucket,entry);
-  }
-  const counter=Number.isFinite(first.counter)&&Number.isFinite(last.counter)
-   ?Math.abs(last.counter-first.counter)/1000:null;
-  const analytics=document.createElement('p');analytics.className='mt-2 text-xs text-muted';
-  analytics.textContent='Peak · '+maxPower+' · '+maxTemp+' max | Integrated charge · '+
-   (seconds>0?Math.round(mah)+' mAh':'—')+' | Counter change · '+(counter===null?'—':Math.round(counter)+' mAh');
-  row.appendChild(analytics);
-  const ranges=document.createElement('p');ranges.className='mt-2 text-xs text-muted';
-  ranges.textContent=[...buckets].filter(([,v])=>v.seconds>=60&&v.change>0)
-   .map(([bucket,v])=>bucket+'–'+(bucket+10)+'% · '+(v.change*3600/v.seconds).toFixed(1)+'%/h').join(' | ');
-  if(ranges.textContent)row.appendChild(ranges);
-  row.addEventListener('toggle',()=>{if(row.open&&!row.querySelector('svg'))row.appendChild(sessionChart(rows));});
+  meta.textContent=new Date(g.start*1000).toLocaleString()+' · '+(minutes>0?Math.floor(minutes/60)+'h '+minutes%60+'m':'Under 1 min')+' observed';
+  summary.appendChild(meta);row.appendChild(summary);
+  const add=text=>{const p=document.createElement('p');p.className='mt-2 text-xs text-muted';p.textContent=text;row.appendChild(p);};
+  add('Average · '+fmtValue(g.avg_current,'mA',0)+' · '+fmtValue(g.avg_power,'W')+' · '+fmtValue(g.avg_temp,'°C'));
+  add('Peak · '+fmtValue(g.peak_power,'W')+' · '+fmtValue(g.peak_temp,'°C')+' max | Integrated charge · '+fmtValue(g.mah,'mAh',0)+' | Counter change · '+fmtValue(g.counter,'mAh',0));
+  if(g.bands.length)add(g.bands.map(b=>b.low+'–'+(b.low+10)+'% · '+b.rate.toFixed(1)+'%/h').join(' | '));
+  row.addEventListener('toggle',()=>{if(row.open&&!row.querySelector('svg'))row.appendChild(sessionChart(g.chart.map(p=>({...p,status:g.status}))));});
   if(open.has(row.dataset.start))row.open=true;
   list.appendChild(row);
  });
@@ -1397,12 +1345,51 @@ async function historyLoad(){try{
  historyUpdatedAt=Date.now();
  updateHistoryAge();
  const all=points;
- historyList();remainingEstimate();sessionSummary();
+ if(!document.getElementById('history-page').hidden)historyList();
+ remainingEstimate();
+ if(!document.getElementById('dashboard-page').hidden||!document.getElementById('session-page').hidden)pollTask('session',sessionSummary);
  renderBatteryDetail();
  if(!document.getElementById('metric-page').hidden)renderMetric();
  draw();
 }catch(e){document.getElementById('history-updated').textContent='History update failed';document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();forecastUpdate();activityUpdate();metricStatsUpdate();metricSeriesUpdate();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(forecastUpdate,30000);setInterval(activityUpdate,30000);setInterval(metricStatsUpdate,30000);setInterval(metricSeriesUpdate,30000);setInterval(updateHistoryAge,1000);
+// Poll only the data needed by the visible page. Keep requests for each
+// endpoint group from overlapping when the device or browser is slow.
+let pollingReady=false;
+const pollTimes=new Map(),pollPending=new Set();
+function pollTask(name,task){
+ if(pollPending.has(name))return;
+ pollPending.add(name);
+ Promise.resolve().then(task).catch(()=>{}).finally(()=>pollPending.delete(name));
+}
+function pollVisible(force=false){
+ if(document.hidden){pollTimes.clear();return;}
+ const page=pages.find(name=>!document.getElementById(name+'-page').hidden)||'dashboard';
+ const now=Date.now();
+ const run=(name,interval,task)=>{
+  if(force||now-(pollTimes.get(name)||0)>=interval){
+   pollTimes.set(name,now);pollTask(name,task);
+  }
+ };
+ run('ram',5000,ramUpdate);
+ if(page==='dashboard'||page==='charger')run('api',1000,update);
+ if(['dashboard','battery','history','session'].includes(page))run('history',30000,historyLoad);
+ if(page==='dashboard'||page==='battery')run('forecast',30000,forecastUpdate);
+ if(page==='dashboard'){
+  run('activity',30000,activityUpdate);
+  run('session',30000,sessionSummary);
+ }
+ if(page==='session')run('session',30000,sessionSummary);
+ if(page==='health')run('health',60000,healthUpdate);
+ if(page==='history')run('history-groups',30000,historyGroupsUpdate);
+ if(page==='metric'){
+  run('metric-stats',30000,metricStatsUpdate);
+  run('metric-series',30000,metricSeriesUpdate);
+ }
+ updateHistoryAge();
+}
+loadLocalVersion();navigate();pollingReady=true;pollVisible(true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollVisible(true);else pollTimes.clear();});
+setInterval(()=>pollVisible(),1000);
 </script>
 </body>
 </html>

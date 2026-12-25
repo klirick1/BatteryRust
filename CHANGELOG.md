@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.49
+
+- Poll dashboard data according to the active page and pause polling in hidden tabs.
+- Compute daily totals and group history sessions in the daemon.
+- Include session summaries and chart data in the history groups API.
+
 ## 0.21.48
 
 - Fix duplicate JavaScript declaration that prevented the dashboard from loading.

@@ -718,6 +718,7 @@ fn run() {
                 let counter = number("charge_counter").filter(|v| *v > 0 && *v <= 30_000_000);
                 forecasts.record(now, pct, &status, &screen);
                 sessions.record(now, pct, current, voltage, temp, &status, &screen);
+                sessions.record_counter(now, counter);
                 let _ = writeln!(f, "{now},{},{},{},{},{status},{screen},{}", opt(pct), opt(temp), opt(current), opt(voltage), opt(counter));
             }
             if fs::metadata(format!("{DATA}/history.csv")).map_or(false, |m| m.len() > 2_000_000) {
@@ -791,6 +792,10 @@ fn run() {
                     ("application/json", sessions.series_json(now, range))
                 } else if req.starts_with("GET /activity ") {
                     ("application/json", sessions.daily_json(now))
+                } else if req.starts_with("GET /history-groups?") {
+                    let gap=req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
+                        .and_then(|(_,v)| v.parse::<u64>().ok()).filter(|v| matches!(v,180|600|1800)).unwrap_or(180);
+                    ("application/json", sessions.groups_json(gap))
                 } else if req.starts_with("GET /metric-stats?") {
                     let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
                         .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
