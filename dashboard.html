@@ -483,11 +483,18 @@ function drawLive(id,rangeId,value,unit,color){
  const values=samples.map(s=>s.value),lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
  label.textContent='· '+lo.toFixed(1)+'–'+hi.toFixed(1)+' '+unit;
  const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);return n;};
- [8,30,52].forEach(y=>add('line',{x1:4,y1:y,x2:336,y2:y,stroke:'#36475a','stroke-width':1}));
- const y=v=>span===0?30:52-(v-lo)/span*44;
- const x=i=>samples.length===1?336:4+i/(samples.length-1)*332;
- if(samples.length===1)add('circle',{cx:336,cy:30,r:3,fill:color});
- else add('polyline',{points:samples.map((s,i)=>x(i)+','+y(s.value)).join(' '),fill:'none',stroke:color,'stroke-width':2,'stroke-linejoin':'round'});
+ const y=v=>span===0?32:51-(v-lo)/span*42;
+ const x=i=>samples.length===1?340:i/(samples.length-1)*340;
+ if(samples.length===1)add('circle',{cx:340,cy:32,r:3,fill:color});
+ else {
+  let path='M '+x(0)+' '+y(samples[0].value);
+  for(let i=1;i<samples.length;i++){
+   const a=x(i-1),b=x(i),ay=y(samples[i-1].value),by=y(samples[i].value),mid=(a+b)/2;
+   path+=' C '+mid+' '+ay+' '+mid+' '+by+' '+b+' '+by;
+  }
+  add('path',{d:path+' L 340 60 L 0 60 Z',fill:color,opacity:0.12});
+  add('path',{d:path,fill:'none',stroke:color,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'});
+ }
  const guide=add('line',{y1:4,y2:56,stroke:color,'stroke-dasharray':'3 3',visibility:'hidden','pointer-events':'none'});
  const marker=add('circle',{r:4,fill:color,visibility:'hidden','pointer-events':'none'});
  const show=i=>{
@@ -502,7 +509,7 @@ function drawLive(id,rangeId,value,unit,color){
  const select=e=>{
   const rect=chart.getBoundingClientRect();if(!rect.width)return;
   const fraction=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
-  const i=Math.round(Math.max(0,Math.min(1,(fraction*340-4)/332))*(samples.length-1));
+  const i=Math.round(fraction*(samples.length-1));
   show(i);
  };
  chart.onpointerdown=select;

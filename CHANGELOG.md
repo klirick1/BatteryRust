@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.11
+
+- Smooth Electric Current and Battery Power card graphs with curved lines and subtle area fills.
+- Remove graph grid lines and extend plots across the cards.
+
 ## 0.21.10
 
 - Combine battery chart lines into SVG paths and skip rendering the hidden chart.
