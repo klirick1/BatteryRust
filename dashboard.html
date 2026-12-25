@@ -171,7 +171,7 @@
 <div><p class="text-xs text-muted">Screen off</p><b id="detail-remaining-off">—</b></div>
 </div>
 </section>
-<section class="rounded-2xl border border-line bg-panel p-4">
+<section class="battery-detail-history">
 <div class="flex items-center justify-between gap-2">
 <h3 class="text-lg font-semibold">Battery level history</h3>
 <div class="hero-chart-controls" aria-label="Detail chart display">
@@ -184,8 +184,6 @@
 <div id="battery-detail-activity" class="mt-3 space-y-2"></div>
 <p class="mt-2 text-xs text-muted">Screen and charging activity use recorded samples. Deep sleep and awake data are unavailable.</p>
 </section>
-<a href="#history" class="card-link">View battery history →</a>
-<a href="#dashboard" class="card-link">Back to dashboard</a>
 </div>
 <div id="charger-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Charger Information</h2>
@@ -884,19 +882,7 @@ function draw(){
  if(!rows.length)return;
  const end=now;
  const last=rows[rows.length-1];
- let forecast=null;
- if(last.status==='Discharging'&&end-last.time<=180&&chartMode==='line'){
-  let start=last;
-  for(let i=rows.length-2;i>=0;i--){
-   const p=rows[i];if(p.time<end-21600||p.status!=='Discharging'||start.time-p.time>180||p.pct<start.pct)break;
-   start=p;
-  }
-  const drop=start.pct-last.pct,dt=last.time-start.time;
-  if(drop>=2&&dt>=900&&last.pct>0){
-   const remaining=last.pct*dt/drop, horizon=Math.min(remaining,21600);
-   forecast={time:end+horizon,pct:Math.max(0,last.pct-horizon*drop/dt),remaining};
-  }
- }
+ const forecast=batteryForecast(points,now);
  const plotEnd=forecast?forecast.time:end;
  const x=t=>40+(t-first)/(plotEnd-first)*306;
  const y=p=>112-p*1.02;
@@ -961,8 +947,14 @@ function draw(){
    'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));
  }
  if(forecast){
-  el('line',{x1:x(end),y1:y(last.pct),x2:x(forecast.time),y2:y(forecast.pct),stroke:'var(--color-discharge)','stroke-width':2,'stroke-dasharray':'3 3'});
-  document.getElementById('forecast-note').textContent='Dashed line: projected discharge (up to 6h). Estimated remaining '+durationText(forecast.remaining)+'.';
+  const color=forecast.charging?'#91e5bc':'var(--color-discharge)';
+  if(chartMode==='line')el('line',{x1:x(end),y1:y(last.pct),x2:x(forecast.time),y2:y(forecast.pct),stroke:color,'stroke-width':2,'stroke-dasharray':'3 3'});
+  else for(let i=1;i<=12;i++){
+   const f=i/12;
+   el('line',{x1:x(end+(forecast.time-end)*f),x2:x(end+(forecast.time-end)*f),y1:y(0),
+    y2:y(last.pct+(forecast.pct-last.pct)*f),stroke:color,'stroke-width':1.5,opacity:0.4,'stroke-dasharray':'3 3'});
+  }
+  document.getElementById('forecast-note').textContent='Projected '+(forecast.charging?'charging':'discharge')+' (up to 6h). Estimated time to '+(forecast.charging?'full':'empty')+' '+durationText(forecast.remaining)+'.';
  }
  const marker=el('g',{'pointer-events':'none',visibility:'hidden'});
  const guide=document.createElementNS(ns,'line'),dot=document.createElementNS(ns,'circle');
@@ -992,6 +984,39 @@ function draw(){
  };
  svg.onpointerdown=select;
  svg.onpointermove=e=>{if(e.buttons||e.pointerType==='touch')select(e);};
+}
+// Project only a recent, continuous run. Charging above 80% uses observed
+// high-level rates when available, with a bounded taper fallback.
+function batteryForecast(samples,now){
+ const last=samples[samples.length-1];
+ if(!last||now-last.time>180||!['Charging','Discharging'].includes(last.status))return null;
+ const charging=last.status==='Charging';
+ if(charging?last.pct>=100:last.pct<=0)return null;
+ let i=samples.length-1;
+ while(i>0){
+  const a=samples[i-1],b=samples[i];
+  if(a.time<now-21600||a.status!==last.status||b.time-a.time>180||
+     (charging?a.pct>b.pct:a.pct<b.pct))break;
+  i--;
+ }
+ const first=samples[i],elapsed=last.time-first.time,change=Math.abs(last.pct-first.pct);
+ if(change<2||elapsed<900)return null;
+ const perPercent=elapsed/change;
+ let remaining=(charging?100-last.pct:last.pct)*perPercent;
+ if(charging){
+  let highSeconds=0,highChange=0;
+  for(let j=i+1;j<samples.length;j++){
+   const a=samples[j-1],b=samples[j];
+   if(a.pct>=80&&b.pct>a.pct){highSeconds+=b.time-a.time;highChange+=b.pct-a.pct;}
+  }
+  const highRate=highChange>=2&&highSeconds>=900
+   ?Math.max(perPercent,Math.min(perPercent*3,highSeconds/highChange)):perPercent*1.5;
+  remaining=Math.max(0,80-last.pct)*perPercent+(100-Math.max(80,last.pct))*highRate;
+ }
+ const horizon=Math.min(remaining,21600);
+ if(!Number.isFinite(horizon)||horizon<=0)return null;
+ return {time:now+horizon,pct:charging?Math.min(100,last.pct+(100-last.pct)*horizon/remaining):
+  Math.max(0,last.pct*(1-horizon/remaining)),remaining,charging};
 }
 function remainingEstimate(){
  const target=document.getElementById('remaining');
@@ -1059,20 +1084,7 @@ function renderBatteryDetail(){
  const rows=points.filter(p=>p.time>=start&&p.time<=now),svg=document.getElementById('battery-detail-chart');
  svg.replaceChildren();
  const add=(tag,attrs,text)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));if(text!==undefined)n.textContent=text;svg.appendChild(n);return n;};
- let forecast=null;
- if(last.status==='Discharging'&&now-last.time<=180){
-  let first=last;
-  for(let i=points.length-2;i>=0;i--){
-   const p=points[i];
-   if(p.time<now-21600||p.status!=='Discharging'||first.time-p.time>180||p.pct<first.pct)break;
-   first=p;
-  }
-  const drop=first.pct-last.pct,elapsed=last.time-first.time;
-  if(drop>=2&&elapsed>=900&&last.pct>0){
-   const seconds=last.pct*elapsed/drop;
-   forecast={time:now+Math.min(seconds,21600),pct:Math.max(0,last.pct-Math.min(seconds,21600)*drop/elapsed)};
-  }
- }
+ const forecast=batteryForecast(points,now);
  const end=forecast?forecast.time:now;
  const x=t=>32+(t-start)/Math.max(1,end-start)*322,y=p=>120-p;
  const defs=add('defs',{}),gradient=document.createElementNS(ns,'linearGradient');
@@ -1133,7 +1145,14 @@ function renderBatteryDetail(){
   });
   paths.forEach((commands,color)=>add('path',{d:commands.join(' '),fill:'none',stroke:color,'stroke-width':2.5,'stroke-linecap':'round','stroke-linejoin':'round'}));
  }
- if(forecast&&detailView==='line')add('line',{x1:x(last.time),y1:y(last.pct),x2:x(end),y2:y(forecast.pct),stroke:'#76b7ff','stroke-width':2,'stroke-dasharray':'4 4','stroke-linecap':'round'});
+ if(forecast){
+  const color=forecast.charging?'#91e5bc':'#76b7ff';
+  if(detailView==='line')add('line',{x1:x(now),y1:y(last.pct),x2:x(end),y2:y(forecast.pct),stroke:color,'stroke-width':2,'stroke-dasharray':'4 4','stroke-linecap':'round'});
+  else for(let i=1;i<=12;i++){
+   const f=i/12,sx=x(now+(end-now)*f);
+   add('line',{x1:sx,x2:sx,y1:y(0),y2:y(last.pct+(forecast.pct-last.pct)*f),stroke:color,'stroke-width':1.5,opacity:0.4,'stroke-dasharray':'3 3'});
+  }
+ }
  const clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
  for(let i=0;i<4;i++){
   const t=start+(end-start)*i/3;

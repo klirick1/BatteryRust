@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.42
+
+- Project charging and discharging in dashboard and detail line/bar charts when recent samples suffice.
+- Account for slower charging above 80% using observed rates or a bounded fallback.
+- Remove the Battery level history panel wrapper and redundant navigation links.
+
 ## 0.21.41
 
 - Align Battery Info chart and activity timelines on a shared time axis.
