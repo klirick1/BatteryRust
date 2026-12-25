@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.19
+
+- Show Android-reported maximum charger current and voltage in Current Session while charging.
+- Keep battery current and voltage separate from charger limits.
+
 ## 0.21.18
 
 - Show Android charging labels in Battery Info.

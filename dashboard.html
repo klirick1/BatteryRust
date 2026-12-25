@@ -107,6 +107,8 @@
 <div class="session-divider"></div>
 <div id="session-charger-info" hidden>
 <div class="session-screen-row"><span>Charger power (max)</span><b id="session-charger-max">—</b></div>
+<div class="session-screen-row"><span>Charger current (max)</span><b id="session-charger-current">—</b></div>
+<div class="session-screen-row"><span>Charger voltage (max)</span><b id="session-charger-voltage">—</b></div>
 </div>
 <div class="session-screen-bar" id="session-screen-bar" role="img" aria-label="Screen time unavailable">
 <i id="session-bar-on"></i><i id="session-bar-off"></i><i id="session-bar-unknown"></i>
@@ -126,6 +128,8 @@
 <h2 class="text-2xl font-semibold">Current session</h2>
 <section id="session-charger-detail" class="rounded-2xl border border-line bg-panel p-4" hidden>
 <div class="measurement"><span>Charger power (max, Android)</span><b id="detail-charger-max">—</b></div>
+<div class="measurement"><span>Charger current (max, Android)</span><b id="detail-charger-current">—</b></div>
+<div class="measurement"><span>Charger voltage (max, Android)</span><b id="detail-charger-voltage">—</b></div>
 <div class="measurement"><span>Average battery power (session)</span><b id="session-average-power">—</b></div>
 <p class="mt-2 text-xs text-muted">Reported charger limit. Actual battery power may differ.</p>
 </section>
@@ -562,9 +566,12 @@ document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.textContent=labels[v.charging_speed]||'Charging speed unknown';
-const showCharger=v.status==='Charging'&&Number.isFinite(v.charger_max_watts);
+const showCharger=v.status==='Charging'&&[v.charger_max_watts,v.charger_max_ma,v.charger_max_v].some(Number.isFinite);
 ['session-charger-info','session-charger-detail'].forEach(id=>document.getElementById(id).hidden=!showCharger);
-['session-charger-max','detail-charger-max'].forEach(id=>document.getElementById(id).textContent=showCharger?v.charger_max_watts.toFixed(1)+' W':'—');
+[['max',v.charger_max_watts,'W',1],['current',v.charger_max_ma,'mA',0],['voltage',v.charger_max_v,'V',2]].forEach(([key,value,unit,places])=>{
+ ['session-charger-','detail-charger-'].forEach(prefix=>document.getElementById(prefix+key).textContent=
+  showCharger&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—');
+});
 speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
 speed.title=v.charging_speed_source==='Android'?'Charging speed reported by Android. Watts are estimated battery-side power.':'Speed estimated from battery-side power. Charger input power may differ.';
 const phase=document.getElementById('charging-phase');
