@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.38
+
+- Set a consistent line height and vertical alignment for the battery status badge.
+
 ## 0.21.37
 
 - Center the Battery Info status badge elements and adjust the text baseline.

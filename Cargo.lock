@@ -10,7 +10,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "battery-rust"
-version = "0.21.37"
+version = "0.21.38"
 dependencies = [
  "ed25519-dalek",
  "sha2",
