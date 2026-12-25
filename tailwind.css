@@ -66,7 +66,7 @@
   .measurement .live-plot { @apply block w-full h-auto mt-2; }
   .dashboard-summary .measurement { @apply overflow-hidden; }
   .dashboard-summary .live-plot { @apply w-[calc(100%+1.5rem)] max-w-none -mx-3 mb-[-0.75rem] mt-2; }
-  .dashboard-summary .live-range { @apply block mb-2; }
+  .dashboard-summary .live-range { @apply block mt-1; }
   .measurement .live-range { @apply mt-1 text-[11px] text-muted; }
   .measurement.dashboard-card .card-link { @apply inset-x-0 top-0 bottom-auto h-[52px]; }
   .metric-current .cool { @apply text-current; }

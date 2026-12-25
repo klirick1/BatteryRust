@@ -79,11 +79,13 @@
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
 <div class="measurement dashboard-card metric-current summary-current"><span>Electric current</span><b class="cool" id="current">—</b>
+<span id="live-current-range" class="live-range"></span>
 <svg id="live-current" viewBox="0 0 340 60" role="img" aria-label="Recent electric current" class="live-plot"></svg>
-<span id="live-current-range" class="live-range"></span><a href="#metric-current" class="card-link" aria-label="Current graph"></a></div>
+<a href="#metric-current" class="card-link" aria-label="Current graph"></a></div>
 <div class="measurement dashboard-card metric-power summary-power"><span>Battery power</span><b class="cool" id="power">—</b>
+<span id="live-power-range" class="live-range"></span>
 <svg id="live-chart" viewBox="0 0 340 60" role="img" aria-label="Recent battery power" class="live-plot"></svg>
-<span id="live-power-range" class="live-range"></span><a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
+<a href="#metric-power" class="card-link" aria-label="Power graph"></a></div>
 <div class="dashboard-card summary-session">
 <p class="text-sm text-muted">Current session</p><b id="session-rate" class="mt-3 block text-2xl text-accent">—</b>
 <p id="session-duration" class="mt-1 text-xs text-muted"></p>
@@ -485,11 +487,15 @@ function drawLive(id,rangeId,value,unit,color){
  const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);return n;};
  const y=v=>span===0?32:51-(v-lo)/span*42;
  const x=i=>samples.length===1?340:i/(samples.length-1)*340;
+ const smooth=values.map((v,i)=>{
+  if(i===0||i===values.length-1)return v;
+  return (values[i-1]+2*v+values[i+1])/4;
+ });
  if(samples.length===1)add('circle',{cx:340,cy:32,r:3,fill:color});
  else {
-  let path='M '+x(0)+' '+y(samples[0].value);
+  let path='M '+x(0)+' '+y(smooth[0]);
   for(let i=1;i<samples.length;i++){
-   const a=x(i-1),b=x(i),ay=y(samples[i-1].value),by=y(samples[i].value),mid=(a+b)/2;
+   const a=x(i-1),b=x(i),ay=y(smooth[i-1]),by=y(smooth[i]),mid=(a+b)/2;
    path+=' C '+mid+' '+ay+' '+mid+' '+by+' '+b+' '+by;
   }
   add('path',{d:path+' L 340 60 L 0 60 Z',fill:color,opacity:0.12});
@@ -501,7 +507,7 @@ function drawLive(id,rangeId,value,unit,color){
   const sample=samples[i];if(!sample)return;
   liveSelections[id]=sample.time;
   guide.setAttribute('x1',x(i));guide.setAttribute('x2',x(i));guide.setAttribute('visibility','visible');
-  marker.setAttribute('cx',x(i));marker.setAttribute('cy',y(sample.value));marker.setAttribute('visibility','visible');
+  marker.setAttribute('cx',x(i));marker.setAttribute('cy',y(smooth[i]));marker.setAttribute('visibility','visible');
   label.textContent='Selected · '+sample.value.toFixed(1)+' '+unit+' · '+new Date(sample.time).toLocaleTimeString();
  };
  const previous=samples.findIndex(s=>s.time===liveSelections[id]);

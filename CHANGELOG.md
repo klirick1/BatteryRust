@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.12
+
+- Move current and power range labels above their charts to prevent overlap.
+- Smooth chart curves while retaining original values for selected points.
+
 ## 0.21.11
 
 - Smooth Electric Current and Battery Power card graphs with curved lines and subtle area fills.
