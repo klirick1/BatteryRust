@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.15
+
+- Add a Battery Health dashboard badge, capacity bar, status and estimate source.
+- Read the running version locally when Settings opens, independently of GitHub checks.
+
 ## 0.21.14
 
 - Add update checks and installation controls in Settings.

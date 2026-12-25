@@ -51,6 +51,13 @@
   .dashboard-summary .dashboard-card { @apply min-w-0 border border-line p-3; }
   .summary-remaining { grid-area:remaining; }
   .summary-health { grid-area:health; }
+  .health-badge { @apply relative grid place-items-center mt-3 size-16; }
+  .health-badge svg { @apply absolute inset-0 size-full fill-panel-high; }
+  .health-badge b { @apply relative text-lg font-semibold text-charge; }
+  .health-capacity { @apply relative mt-3 h-7 rounded-full bg-panel-high overflow-hidden grid place-items-center; }
+  .health-capacity i { @apply absolute inset-y-0 left-0 rounded-full bg-selected; }
+  .health-capacity span { @apply relative text-[10px] font-semibold text-slate-100; }
+  .health-source { @apply inline-block mt-1 rounded-full bg-panel-high px-2 py-1 text-[10px] text-muted; }
   .summary-session { grid-area:session; }
   .session-divider { @apply my-3 border-t border-line; }
   .session-screen-bar { @apply flex h-2 gap-0.5 rounded-full overflow-hidden bg-panel-high mb-2; }

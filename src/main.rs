@@ -32,6 +32,11 @@ fn installed_version() -> String {
         .unwrap_or("Unknown").to_owned()
 }
 
+fn local_version_json() -> String {
+    // Report the running daemon's version, including during a staged update.
+    format!("{{\"version\":\"{}\"}}", env!("CARGO_PKG_VERSION"))
+}
+
 fn latest_update() -> Option<(String, u32)> {
     let output = Command::new("curl").args(["--fail", "--silent", "--show-error", "--proto", "=https",
         "--connect-timeout", "8", "--max-time", "15", UPDATE_METADATA]).output();
@@ -655,6 +660,8 @@ fn run() {
                         else if status.starts_with("No newer") { "No newer version available" }
                         else if status.is_empty() { "Idle" } else { "Update failed; inspect web-update-status on device" };
                     ("application/json", format!("{{\"status\":\"{safe}\"}}"))
+                } else if req.starts_with("GET /web-update-version ") {
+                    ("application/json", local_version_json())
                 } else if req.starts_with("GET /web-update-check ") {
                     ("application/json", web_update_check_async())
                 } else if req.starts_with("POST /restore-history ") {
