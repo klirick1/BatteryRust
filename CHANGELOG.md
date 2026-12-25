@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.21
+
+- Read live USB input current and voltage from kernel sensors.
+- Show estimated USB input power and retain Android charger power limits separately.
+- Display unavailable when USB input sensors are missing.
+
 ## 0.21.20
 
 - Show battery current and voltage in Battery Power.

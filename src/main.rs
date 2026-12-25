@@ -204,6 +204,15 @@ fn read(path: impl AsRef<Path>) -> String {
 fn sensor(name: &str) -> String { read(format!("{BAT}/{name}")) }
 fn number(name: &str) -> Option<i64> { sensor(name).parse().ok() }
 
+fn usb_input() -> (Option<i64>, Option<i64>, Option<f64>) {
+    let usb = |name: &str| read(format!("/sys/class/power_supply/usb/{name}")).parse::<i64>().ok();
+    if usb("online") != Some(1) { return (None, None, None); }
+    let current = usb("input_current_now").filter(|v| (0..=20_000_000).contains(v));
+    let voltage = usb("voltage_now").filter(|v| (1_000_000..=30_000_000).contains(v));
+    let watts = current.zip(voltage).map(|(a, v)| a as f64 * v as f64 / 1e12);
+    (current, voltage, watts)
+}
+
 #[derive(Default)]
 struct ChargingSpeed {
     samples: std::collections::VecDeque<f64>,
@@ -647,6 +656,8 @@ fn run() {
         let current = number("current_now");
         let voltage = number("voltage_now");
         let status = sensor("status");
+        let (usb_current, usb_voltage, usb_watts) = usb_input();
+        let usb_watts = usb_watts.map_or_else(|| "null".to_owned(), |w| format!("{w:.2}"));
         let (estimated_speed, speed_watts) = charging_speed.update(&status, current, voltage);
         let system_reading = android_speed.lock().unwrap().as_ref()
             .filter(|(_, _, _, _, at)| status == "Charging" && at.elapsed() < Duration::from_secs(90))
@@ -677,8 +688,8 @@ fn run() {
             else if power_enabled { cancel_power(); }
             power_enabled = mask & 1 != 0;
         }
-        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"charging_speed_watts\":{speed_watts},\"charger_max_watts\":{charger_watts},\"charger_max_ma\":{charger_current},\"charger_max_v\":{charger_voltage},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
-            opt(pct), opt(temp), opt(current), opt(voltage),
+        let json = format!("{{\"time\":{now},\"percent\":{},\"temp_deci_c\":{},\"current_ua\":{},\"voltage_uv\":{},\"usb_current_ua\":{},\"usb_voltage_uv\":{},\"usb_watts\":{usb_watts},\"charging_speed\":\"{speed}\",\"charging_speed_source\":\"{speed_source}\",\"charging_speed_watts\":{speed_watts},\"charger_max_watts\":{charger_watts},\"charger_max_ma\":{charger_current},\"charger_max_v\":{charger_voltage},\"charging_phase\":\"{phase}\",\"status\":\"{}\"}}",
+            opt(pct), opt(temp), opt(current), opt(voltage), opt(usb_current), opt(usb_voltage),
             if matches!(status.as_str(), "Charging"|"Discharging"|"Full"|"Not charging"|"Unknown") { &status } else { "Unknown" });
         if tick % 15 == 0 || (!previous_status.is_empty() && previous_status != status) {
             if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(format!("{DATA}/history.csv")) {

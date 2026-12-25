@@ -88,9 +88,10 @@
 <a href="#health" class="card-link" aria-label="Open battery health"></a>
 </div>
 <div id="dashboard-charging-card" class="measurement dashboard-card metric-current summary-current" hidden><span>Charging power</span><b class="cool" id="dashboard-charger-power">—</b>
-<div class="session-screen-row"><span>Charger current (max)</span><b id="dashboard-charger-current">—</b></div>
-<div class="session-screen-row"><span>Charger voltage (max)</span><b id="dashboard-charger-voltage">—</b></div>
-<p id="dashboard-charger-note" class="text-xs text-muted">Android charger limit</p></div>
+<div class="session-screen-row"><span>USB input current</span><b id="dashboard-charger-current">—</b></div>
+<div class="session-screen-row"><span>USB input voltage</span><b id="dashboard-charger-voltage">—</b></div>
+<div class="session-screen-row"><span>Charger limit</span><b id="dashboard-charger-limit">—</b></div>
+<p id="dashboard-charger-note" class="text-xs text-muted">USB input · kernel sensor</p></div>
 <div class="measurement dashboard-card metric-power summary-power"><span>Battery power</span><b class="cool" id="power">—</b>
 <div class="session-screen-row"><span>Battery current</span><b id="power-battery-current">—</b></div>
 <div class="session-screen-row"><span>Battery voltage</span><b id="voltage">—</b></div>
@@ -556,15 +557,15 @@ document.getElementById('status').textContent=v.status;
 const speed=document.getElementById('charging-speed');
 const labels={Fast:'Charging rapidly',Normal:'Charging',Slow:'Charging slowly','Not charging':'Not charging',Unknown:'Charging speed unknown'};
 speed.textContent=labels[v.charging_speed]||'Charging speed unknown';
-const showCharger=v.status==='Charging'&&[v.charger_max_watts,v.charger_max_ma,v.charger_max_v].some(Number.isFinite);
 document.getElementById('dashboard-charging-card').hidden=v.status!=='Charging';
-[['max',v.charger_max_watts,'W',1],['current',v.charger_max_ma,'mA',0],['voltage',v.charger_max_v,'V',2]].forEach(([key,value,unit,places])=>{
- const cardKey=key==='max'?'power':key;
- document.getElementById('dashboard-charger-'+cardKey).textContent=
-  showCharger&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
+[['power',v.usb_watts,'W',1],['current',Number.isFinite(v.usb_current_ua)?v.usb_current_ua/1000:NaN,'mA',0],['voltage',Number.isFinite(v.usb_voltage_uv)?v.usb_voltage_uv/1e6:NaN,'V',2]].forEach(([key,value,unit,places])=>{
+ document.getElementById('dashboard-charger-'+key).textContent=
+  v.status==='Charging'&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
 });
-document.getElementById('dashboard-charger-note').textContent=showCharger?'Android charger limit':
- v.status!=='Charging'?'Not charging':'Charger limits unavailable';
+document.getElementById('dashboard-charger-note').textContent=Number.isFinite(v.usb_watts)
+ ?'USB input · kernel sensor':'USB input sensor unavailable';
+document.getElementById('dashboard-charger-limit').textContent=Number.isFinite(v.charger_max_watts)
+ ?v.charger_max_watts.toFixed(1)+' W':'—';
 speed.className='mt-2 inline-block rounded-lg bg-panel-high px-2 py-1 text-xs '+(v.charging_speed==='Fast'?'text-charge':v.charging_speed==='Normal'?'text-accent':v.charging_speed==='Slow'?'text-amber-300':'text-muted');
 speed.title=v.charging_speed_source==='Android'?'Charging speed reported by Android. Watts are estimated battery-side power.':'Speed estimated from battery-side power. Charger input power may differ.';
 const phase=document.getElementById('charging-phase');
