@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 mod forecast;
 mod session_stats;
 mod sensor_smoothing;
+mod sensor_history;
 
 const DATA: &str = "/data/adb/battery-rust";
 const BAT: &str = "/sys/class/power_supply/battery";
@@ -651,6 +652,7 @@ fn run() {
     let mut sessions = session_stats::Sessions::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut charging_speed = ChargingSpeed::default();
     let mut sensor_smoothing = sensor_smoothing::Smoothing::default();
+    let mut live_history = sensor_history::LiveHistory::default();
     let mut efficiency = sensor_smoothing::Efficiency::default();
     let mut phase_trend = sensor_smoothing::PhaseTrend::default();
     let android_speed = start_android_speed_reader();
@@ -667,6 +669,7 @@ fn run() {
         let status = sensor("status");
         let smoothed = sensor_smoothing.update(current, voltage, status == "Charging");
         let (usb_online, usb_current, usb_voltage, usb_watts) = usb_input();
+        live_history.record(now, current, voltage, temp, usb_online, usb_watts);
         let efficiency_percent = efficiency.update(status == "Charging" && usb_online == Some(true),
             current, voltage, usb_watts);
         let usb_online = usb_online.map_or("null", |v| if v { "true" } else { "false" });
@@ -780,6 +783,12 @@ fn run() {
                     ("application/json", health_json(&tracker))
                 } else if req.starts_with("GET /forecast ") {
                     ("application/json", forecasts.json(now))
+                } else if req.starts_with("GET /live-history ") {
+                    ("application/json", live_history.json(now))
+                } else if req.starts_with("GET /metric-series?") {
+                    let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
+                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
+                    ("application/json", sessions.series_json(now, range))
                 } else if req.starts_with("GET /activity ") {
                     ("application/json", sessions.daily_json(now))
                 } else if req.starts_with("GET /metric-stats?") {

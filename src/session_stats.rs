@@ -13,6 +13,27 @@ struct Sample {
 pub struct Sessions { samples: Vec<Sample> }
 
 impl Sessions {
+    // Bucket longer ranges to keep chart responses small. Keep the latest
+    // observation in each bucket and preserve invalid readings as null.
+    pub fn series_json(&self, now: u64, range: u64) -> String {
+        let start=now.saturating_sub(range);
+        let width=(range / 120).max(1);
+        let mut buckets: Vec<&Sample>=Vec::new();
+        for s in self.samples.iter().filter(|s| s.time>=start && s.time<=now) {
+            if buckets.last().map_or(false, |p| (p.time-start)/width == (s.time-start)/width) {
+                *buckets.last_mut().unwrap()=s;
+            } else { buckets.push(s); }
+        }
+        let n=|v: Option<f64>| v.map_or_else(|| "null".into(), |x| format!("{x:.4}"));
+        let rows: Vec<_>=buckets.iter().map(|s| {
+            let i=s.current.filter(|v| (-20_000_000..=20_000_000).contains(v)).map(|v| v.abs() as f64);
+            let v=s.voltage.filter(|v| (1_000_000..=6_000_000).contains(v)).map(|v| v as f64);
+            let t=s.temp.filter(|v| (-400..=1000).contains(v)).map(|v| v as f64/10.0);
+            format!("{{\"time\":{},\"temperature\":{},\"current\":{},\"voltage\":{},\"power\":{}}}",
+                s.time,n(t),n(i.map(|x| x/1000.0)),n(v.map(|x| x/1e6)),n(i.zip(v).map(|(a,b)| a*b/1e12)))
+        }).collect();
+        format!("[{}]",rows.join(","))
+    }
     pub fn daily_json(&self, now: u64) -> String {
         let (mut charged, mut used, mut on, mut off, mut charging) = (0i64,0i64,0u64,0u64,0u64);
         for pair in self.samples.windows(2) {

@@ -645,34 +645,26 @@ document.getElementById('power-battery-current').textContent=fmt(v.current_ua,10
 document.getElementById('voltage').textContent=fmt(v.voltage_uv,1000000,'V');
 document.getElementById('power').textContent=Number.isFinite(v.current_ua)&&Number.isFinite(v.voltage_uv)
  ?(Math.abs(v.current_ua*v.voltage_uv)/1e12).toFixed(1)+' W':'—';
-const watts=Number.isFinite(v.smoothed_battery_watts)?v.smoothed_battery_watts:NaN;
-drawLive('live-chart',null,watts,'W','var(--color-charge)');
-drawLive('live-usb-chart',null,v.usb_online===false?0:v.usb_online===true&&Number.isFinite(v.usb_watts)?v.usb_watts:NaN,'W','var(--color-current)');
-saveLiveMetrics();
+liveHistoryUpdate();
 }catch(e){document.getElementById('status').textContent='Disconnected'}}
-const liveMetrics={'live-chart':[],'live-usb-chart':[],'live-current':[]};
-// Restore recent browser samples, including USB readings not stored in legacy history.
-const liveStorageKey='battery-rust-live-power-v1';
-try{
- const saved=JSON.parse(localStorage.getItem(liveStorageKey)||'{}');
- for(const id of ['live-chart','live-usb-chart']){
-  if(Array.isArray(saved[id]))liveMetrics[id]=saved[id].filter(s=>
-   Number.isFinite(s.value)&&s.value>=0&&Number.isFinite(s.time)&&Date.now()-s.time>=0&&Date.now()-s.time<120000).slice(-60);
- }
-}catch(e){}
-let lastLiveSave=0;
-function saveLiveMetrics(){
- if(Date.now()-lastLiveSave<5000)return;
- lastLiveSave=Date.now();
- try{localStorage.setItem(liveStorageKey,JSON.stringify({'live-chart':liveMetrics['live-chart'],'live-usb-chart':liveMetrics['live-usb-chart']}));}catch(e){}
+const liveMetrics={'live-chart':[],'live-usb-chart':[]};
+async function liveHistoryUpdate(){
+ try{
+  const r=await fetch('/live-history',{cache:'no-store'});if(!r.ok)throw Error();
+  const rows=await r.json();
+  for(const [id,key,color] of [['live-chart','battery','var(--color-charge)'],['live-usb-chart','usb','var(--color-current)']]){
+   liveMetrics[id]=rows.filter(p=>Number.isFinite(p[key])).map(p=>({time:p.time*1000,value:p[key]}));
+   drawLive(id,null,color);
+  }
+ }catch(e){}
 }
 const liveSelections={};
-function drawLive(id,rangeId,value,unit,color){
+function drawLive(id,rangeId,color){
  const chart=document.getElementById(id),label=document.getElementById(rangeId),samples=liveMetrics[id];
  chart.replaceChildren();
  chart.onpointerdown=null;chart.onpointermove=null;
- if(!Number.isFinite(value)){if(label)label.textContent='· Unavailable';return;}
- samples.push({value,time:Date.now()});if(samples.length>60)samples.shift();
+ const unit='W';
+ if(!samples.length){if(label)label.textContent='· Unavailable';return;}
  const values=samples.map(s=>s.value),lo=Math.min(...values),hi=Math.max(...values),span=hi-lo;
  if(label)label.textContent='· '+lo.toFixed(1)+'–'+hi.toFixed(1)+' '+unit;
  const add=(tag,attrs)=>{const n=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,v));chart.appendChild(n);return n;};
@@ -1195,7 +1187,15 @@ const metrics={
  'metric-voltage':{title:'Battery voltage',unit:'V',color:'var(--color-accent)',value:p=>p.voltage},
  'metric-power':{title:'Battery power',unit:'W',color:'var(--color-charge)',nonnegative:true,value:p=>p.power}
 };
-let metricRange=600;
+let metricRange=600, metricSeries=[];
+async function metricSeriesUpdate(){
+ const range=metricRange;
+ try{
+  const r=await fetch('/metric-series?range='+range,{cache:'no-store'});if(!r.ok)throw Error();
+  const rows=await r.json();if(range!==metricRange)return;metricSeries=rows;
+ }catch(e){metricSeries=[];}
+ if(!document.getElementById('metric-page').hidden)renderMetric();
+}
 function renderMetric(){
  if(selectedMetricPage!==location.hash){selectedMetricPage=location.hash;selectedMetricTime=null;}
  document.getElementById('metric-selection').replaceChildren();
@@ -1208,8 +1208,9 @@ function renderMetric(){
  const chart=document.getElementById('metric-chart'),stats=document.getElementById('metric-stats');
  chart.replaceChildren();
  const end=Date.now()/1000;
- const values=points.filter(p=>p.time>=end-metricRange&&p.time<=end)
-  .map(p=>({time:p.time,value:metric.value(p)})).filter(p=>Number.isFinite(p.value));
+ const key={'metric-temp':'temperature','metric-current':'current','metric-voltage':'voltage','metric-power':'power'}[location.hash.slice(1)];
+ const values=metricSeries.filter(p=>p.time>=end-metricRange&&p.time<=end)
+  .map(p=>({time:p.time,value:p[key]})).filter(p=>Number.isFinite(p.value));
  const stat=(id,value)=>{document.getElementById('metric-'+id).textContent=value};
  if(!values.length){['average','minimum','maximum'].forEach(id=>stat(id,'—'));return;}
  const nums=values.map(p=>p.value),min=Math.min(...nums),max=Math.max(...nums),avg=nums.reduce((a,b)=>a+b,0)/nums.length;
@@ -1226,8 +1227,8 @@ function renderMetric(){
  add('text',{x:346,y:160,fill:'#aab9cd','font-size':10,'text-anchor':'end'},time(end));
  // Missing readings and long recording gaps must not appear as measured lines.
  const segments=[];let segment=[];
- for(const p of points.filter(p=>p.time>=end-metricRange&&p.time<=end)){
-  const value=metric.value(p);
+ for(const p of metricSeries.filter(p=>p.time>=end-metricRange&&p.time<=end)){
+  const value=p[key];
   if(!Number.isFinite(value)){if(segment.length)segments.push(segment);segment=[];continue;}
   if(segment.length&&p.time-segment[segment.length-1].time>180){segments.push(segment);segment=[];}
   segment.push({time:p.time,value});
@@ -1264,7 +1265,7 @@ function renderMetric(){
   const value=summary?.[field];stat(id,Number.isFinite(value)?value.toFixed(2)+' '+metric.unit:'—');
  }
 }
-document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{metricRange=Number(b.dataset.range);metricStats=null;renderMetric();metricStatsUpdate();}));
+document.querySelectorAll('[data-range]').forEach(b=>b.addEventListener('click',()=>{metricRange=Number(b.dataset.range);metricStats=null;metricSeries=[];renderMetric();metricStatsUpdate();metricSeriesUpdate();}));
 let historyFilter='All';
 document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{
  historyFilter=button.dataset.filter;historyList();
@@ -1402,7 +1403,7 @@ async function historyLoad(){try{
  if(!document.getElementById('metric-page').hidden)renderMetric();
  draw();
 }catch(e){document.getElementById('history-updated').textContent='History update failed';document.getElementById('empty').textContent='Riwayat tidak dapat dimuat.'}}
-loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();forecastUpdate();activityUpdate();metricStatsUpdate();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(forecastUpdate,30000);setInterval(activityUpdate,30000);setInterval(metricStatsUpdate,30000);setInterval(updateHistoryAge,1000);
+loadLocalVersion();navigate();update();ramUpdate();healthUpdate();historyLoad();forecastUpdate();activityUpdate();metricStatsUpdate();metricSeriesUpdate();setInterval(update,1000);setInterval(ramUpdate,5000);setInterval(healthUpdate,60000);setInterval(historyLoad,30000);setInterval(forecastUpdate,30000);setInterval(activityUpdate,30000);setInterval(metricStatsUpdate,30000);setInterval(metricSeriesUpdate,30000);setInterval(updateHistoryAge,1000);
 </script>
 </body>
 </html>

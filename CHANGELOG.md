@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.47
+
+- Collect live battery and USB power samples in the daemon's RAM buffer.
+- Serve aggregated metric chart series from the daemon for supported time ranges.
+
 ## 0.21.46
 
 - Fix the forecast API timestamp to return a valid numeric JSON value.
