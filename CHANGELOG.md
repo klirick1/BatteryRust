@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.26
+
+- Remove duplicate Live USB Input readings from Charger Information.
+- Remove the Back to dashboard link from Charger Information.
+
 ## 0.21.25
 
 - Verify the active version after installation and refresh the dashboard automatically.

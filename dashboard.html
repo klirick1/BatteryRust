@@ -166,15 +166,6 @@
 <div id="charger-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Charger Information</h2>
 <section class="rounded-2xl border border-line bg-panel p-4">
-<h3 class="mb-3 text-lg font-semibold">Live USB input</h3>
-<div class="measurements">
-<div class="measurement"><span>Input power</span><b id="charger-detail-power">—</b></div>
-<div class="measurement"><span>Input current</span><b id="charger-detail-current">—</b></div>
-<div class="measurement"><span>Input voltage</span><b id="charger-detail-voltage">—</b></div>
-</div>
-<p class="mt-3 text-xs text-muted">Kernel sensor estimates, updated every second.</p>
-</section>
-<section class="rounded-2xl border border-line bg-panel p-4">
 <h3 class="mb-3 text-lg font-semibold">Reported charger limits</h3>
 <div class="measurements">
 <div class="measurement"><span>Power (max)</span><b id="charger-limit-power">—</b></div>
@@ -183,7 +174,6 @@
 </div>
 <p class="mt-3 text-xs text-muted">Android-reported limits may differ from live USB input.</p>
 </section>
-<a href="#dashboard" class="card-link">Back to dashboard</a>
 </div>
 <div id="metric-page" class="space-y-4" hidden>
 <h2 id="metric-title" class="text-2xl font-semibold">Measurement</h2>
@@ -608,7 +598,6 @@ const usbOffline=v.usb_online===false;
  const label=usbOffline&&key==='power'?'0 W':v.usb_online===true&&Number.isFinite(value)?value.toFixed(places)+' '+unit:'—';
  const card=document.getElementById('dashboard-charger-'+(key==='max'?'power':key));
  if(card)card.textContent=label;
- document.getElementById('charger-detail-'+key).textContent=label;
 });
 document.getElementById('dashboard-charger-note').textContent=usbOffline?'Not connected · Waiting for charger':
  v.usb_online!==true?'USB status unavailable':Number.isFinite(v.usb_watts)?'':'USB input sensor unavailable';
