@@ -69,7 +69,13 @@
   .hero-timeline-labels { @apply flex justify-between text-xs text-muted; }
   .detail-estimates > div { @apply text-center; }
   [data-detail-period][aria-pressed="true"] { @apply bg-selected text-accent; }
-  .detail-status-pill[data-state="Charging"] { background:var(--color-charge); color:var(--color-canvas); }
+  main .battery-detail-history { background:transparent; border:0; border-radius:0; padding:0; }
+  #battery-page [data-detail-period][aria-pressed="true"] { background:var(--color-selected); color:var(--color-accent); }
+  #battery-page [data-detail-period][aria-pressed="false"] { background:var(--color-panel-high); color:var(--color-muted); }
+  #battery-detail-level { color:var(--color-muted); }
+  #battery-detail-level[data-state="Charging"], .detail-status-pill[data-state="Charging"] { color:var(--color-charge); }
+  #battery-detail-level[data-state="Discharging"], .detail-status-pill[data-state="Discharging"] { color:var(--color-discharge); }
+  .detail-status-pill[data-state="Charging"] { background:var(--color-panel-high); color:var(--color-charge); }
   .detail-status-pill svg { fill:currentColor; stroke:none; }
   .detail-activity-bar { @apply block w-full; height:14px; }
   .detail-estimates > div + div { @apply border-l border-line; }

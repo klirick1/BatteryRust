@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.43
+
+- Remove the Battery Info chart area fill to match the page background.
+- Refine battery status colors and icons, active period controls, and detail layout.
+
 ## 0.21.42
 
 - Project charging and discharging in dashboard and detail line/bar charts when recent samples suffice.

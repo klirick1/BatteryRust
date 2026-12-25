@@ -35,7 +35,7 @@
 </div>
 <div class="battery-hero-body">
 <div class="battery-ring" id="battery-ring">
-<strong class="text-4xl text-charge sm:text-5xl" id="pct">—</strong>
+<strong class="text-4xl sm:text-5xl" id="pct">—</strong>
 </div>
 <div class="battery-hero-side">
 <div class="hero-chart-controls" aria-label="Battery chart display">
@@ -152,7 +152,7 @@
 <div id="battery-page" class="space-y-4" hidden>
 <h2 class="text-2xl font-semibold">Battery Info</h2>
 <section class="rounded-2xl border border-line bg-panel p-4">
-<div class="flex items-center justify-between gap-2"><b id="battery-detail-level" class="text-3xl text-charge">—</b><span class="status-pill detail-status-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></svg><span id="battery-detail-status">—</span></span></div>
+<div class="flex items-center justify-between gap-2"><b id="battery-detail-level" class="text-3xl">—</b><span class="status-pill detail-status-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7z"/></svg><span id="battery-detail-status">—</span></span></div>
 <p id="battery-hour-change" class="mt-1 text-sm text-muted">—</p>
 <div class="mt-3 grid grid-cols-2 gap-2">
 <button type="button" data-detail-period="day" class="rounded-lg bg-panel-high p-2">Last 24h</button>
@@ -1064,6 +1064,8 @@ function renderBatteryDetail(){
  if(!last)return;
  put('battery-detail-level',last.pct+'%');put('battery-detail-status',last.status);
  document.querySelector('.detail-status-pill').dataset.state=last.status;
+ document.getElementById('battery-detail-level').dataset.state=last.status;
+ document.querySelector('.detail-status-pill svg path').setAttribute('d',last.status==='Charging'?'m13 2-9 12h7l-1 8 10-13h-7z':last.status==='Discharging'?'M4 8h14V6h2v12h-2v-2H4z':'M4 6h14v2h2v8h-2v2H4z M6 8v8h10V8z');
  put('detail-remaining-label',last.status==='Charging'?'Time to full':last.status==='Full'?'Battery status':'Total left');
  const hour=points.find(p=>p.time>=now-3600);
  const delta=hour&&now-hour.time>=300?last.pct-hour.pct:null;
@@ -1087,43 +1089,9 @@ function renderBatteryDetail(){
  const forecast=batteryForecast(points,now);
  const end=forecast?forecast.time:now;
  const x=t=>32+(t-start)/Math.max(1,end-start)*322,y=p=>120-p;
- const defs=add('defs',{}),gradient=document.createElementNS(ns,'linearGradient');
- Object.entries({id:'detail-area',x1:0,y1:0,x2:0,y2:1}).forEach(([k,v])=>gradient.setAttribute(k,v));
- for(const [offset,opacity] of [['0','0.35'],['1','0.02']]){
-  const stop=document.createElementNS(ns,'stop');
-  Object.entries({offset,'stop-color':'#76b7ff','stop-opacity':opacity}).forEach(([k,v])=>stop.setAttribute(k,v));
-  gradient.appendChild(stop);
- }
- defs.appendChild(gradient);
- const green=document.createElementNS(ns,'linearGradient');
- Object.entries({id:'detail-charge-area',x1:0,y1:0,x2:0,y2:1}).forEach(([k,v])=>green.setAttribute(k,v));
- for(const [offset,opacity] of [['0','0.35'],['1','0.02']]){
-  const stop=document.createElementNS(ns,'stop');
-  Object.entries({offset,'stop-color':'#78e7ba','stop-opacity':opacity}).forEach(([k,v])=>stop.setAttribute(k,v));
-  green.appendChild(stop);
- }
- defs.appendChild(green);
  for(const p of [0,50,100]){
   add('line',{x1:32,x2:354,y1:y(p),y2:y(p),stroke:'#414c59'});
   add('text',{x:28,y:y(p)+3,'font-size':9,fill:'#b8c5d4','text-anchor':'end'},p+'%');
- }
- if(detailView==='line'){
-  let segment=[],segmentColor='';
-  const flush=()=>{
-   if(segment.length>1)add('path',{d:'M '+x(segment[0].time)+' 120 '+segment.map(p=>'L '+x(p.time)+' '+y(p.pct)).join(' ')+' L '+x(segment[segment.length-1].time)+' 120 Z',fill:segmentColor==='Charging'?'url(#detail-charge-area)':'url(#detail-area)'});
-   segment=[];
-  };
-  for(const p of rows){
-   const prev=segment[segment.length-1];
-   if(prev&&(p.time-prev.time>180||p.status!==segmentColor)){
-    const contiguous=p.time-prev.time<=180;
-    if(contiguous)segment.push(p);
-    flush();
-    if(contiguous)segment.push(prev);
-   }
-   segmentColor=p.status;segment.push(p);
-  }
-  flush();
  }
  rows.forEach((p,i)=>{
   const prev=rows[i-1];if(!prev||p.time-prev.time>180)return;
