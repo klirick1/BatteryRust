@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.57
+
+- Restore an ongoing charging session from continuous history after daemon restart.
+- Validate historical samples before restoring and skip the restart gap.
+
 ## 0.21.56
 
 - Preserve charging session starts across brief current reversals and missing readings.

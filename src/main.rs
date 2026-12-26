@@ -448,6 +448,63 @@ fn weighted_capacity(estimates: &[Estimate]) -> Option<f64> {
 }
 
 impl ChargeTracker {
+    // Restore the most recent continuous charging run from the sampled log.
+    // The log is normally written every 15 seconds; map wall times onto the
+    // current monotonic clock only after validating the entire suffix.
+    fn restore_active(&mut self, history: &str, now: u64, current: Sample) {
+        if self.active.is_some() { return; }
+        let mut rows: Vec<(u64, i64, i64, Option<i64>, Option<i64>, Option<i64>)> = Vec::new();
+        for line in history.lines().rev() {
+            let f: Vec<_> = line.split(',').collect();
+            if f.len() < 6 { break; }
+            let (Ok(time), Ok(pct), Ok(ua)) = (f[0].parse::<u64>(), f[1].parse::<i64>(), f[3].parse::<i64>()) else { break };
+            let valid = f[5] == "Charging" && (0..=100).contains(&pct)
+                && ua != 0 && (-10_000_000..=10_000_000).contains(&ua)
+                && time <= now && now - time <= 21_600;
+            if !valid { break; }
+            let next = rows.last().map(|r| (r.0, r.1, r.2));
+            let (next_time, next_pct, next_ua) = next.unwrap_or((now, current.pct, current.ua));
+            if time > next_time || next_time - time > 60 || pct > next_pct
+                || next_pct - pct > 5 || ua.signum() != next_ua.signum() { break; }
+            rows.push((time, pct, ua, f.get(4).and_then(|v| v.parse().ok()),
+                f.get(7).and_then(|v| v.parse::<i64>().ok()).filter(|v| (1..=30_000_000).contains(v)),
+                f.get(2).and_then(|v| v.parse().ok())));
+        }
+        if rows.len() < 2 { return; }
+        rows.reverse();
+        let Some(anchor) = current.at.checked_sub(Duration::from_secs(now - rows[0].0)) else { return };
+        let make = |r: &(u64, i64, i64, Option<i64>, Option<i64>, Option<i64>)| Sample {
+            at: anchor + Duration::from_secs(r.0 - rows[0].0), pct: r.1, ua: r.2,
+            counter: r.4, watts: power_values(Some(r.2), r.3).map(|p| p.0), temp: r.5,
+        };
+        let first = make(&rows[0]);
+        let mut session = Session { first_pct: first.pct, last: first, mah: 0.0, seconds: 0.0,
+            first_counter: first.counter, watt_seconds: 0.0, power_seconds: 0.0,
+            peak_watts: first.watts, peak_temp: first.temp, bands: [0.0; 10],
+            band_delta: [0; 10], pending_gap: false };
+        for row in rows.iter().skip(1) {
+            let sample = make(row);
+            let dt = sample.at.duration_since(session.last.at).as_secs_f64();
+            if dt == 0.0 { continue; }
+            let band = (session.last.pct as usize / 10).min(9);
+            session.bands[band] += dt;
+            session.band_delta[band] += sample.pct - session.last.pct;
+            session.mah += (sample.ua.abs() as f64 + session.last.ua.abs() as f64) * 0.5 * dt / 3_600_000.0;
+            if let (Some(a), Some(b)) = (session.last.watts, sample.watts) {
+                session.watt_seconds += (a + b) * 0.5 * dt;
+                session.power_seconds += dt;
+            }
+            if let Some(w) = sample.watts { session.peak_watts = Some(session.peak_watts.map_or(w, |v| v.max(w))); }
+            if let Some(t) = sample.temp { session.peak_temp = Some(session.peak_temp.map_or(t, |v| v.max(t))); }
+            session.seconds += dt;
+            session.last = sample;
+        }
+        // Do not infer current during the restart gap. Resume at the live sample.
+        if current.pct != session.last.pct { return; }
+        session.last = current;
+        self.active = Some(session);
+    }
+
     fn load() -> Self {
         let estimates = read(format!("{DATA}/charge-sessions.csv")).lines().filter_map(|line| {
             let mut fields = line.split(',');
@@ -744,6 +801,7 @@ fn run() {
     let mut power_enabled = true;
     let mut previous_status = String::new();
     let mut tracker = ChargeTracker::load();
+    let mut restore_pending = true;
     let mut forecasts = forecast::Forecasts::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut sessions = session_stats::Sessions::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut charging_speed = ChargingSpeed::default();
@@ -794,6 +852,15 @@ fn run() {
                     watts: power_values(Some(ua), voltage).map(|p| p.0), temp: temp.filter(|v| (-400..=1000).contains(v)) }),
             _ => None,
         };
+        if restore_pending {
+            if let Some(live) = sample {
+                let history = read(format!("{DATA}/history.csv"));
+                tracker.restore_active(&history, now, live);
+                restore_pending = false;
+            } else if status != "Charging" {
+                restore_pending = false;
+            }
+        }
         let saved = if sample.is_none() && status == "Charging" {
             tracker.missing_charging_sample()
         } else { tracker.update(sample) };
@@ -1058,6 +1125,29 @@ mod tests {
         tracker.update(Some(sample));
         tracker.update(Some(Sample { at: start + Duration::from_secs(10), pct: 42, ..sample }));
         assert_eq!(tracker.active.unwrap().first_pct, 42);
+    }
+    #[test]
+    fn restores_continuous_charging_history_after_restart() {
+        let start = Instant::now();
+        let live = Sample { at: start, pct: 44, ua: 1_500_000, counter: Some(2_000_000),
+            watts: None, temp: None };
+        let history = "900,41,350,1500000,4000000,Charging,Off,1500000\n915,42,350,1500000,4000000,Charging,Off,1520000\n930,44,350,1500000,4000000,Charging,Off,1540000\n";
+        let mut tracker = ChargeTracker::default();
+        tracker.restore_active(history, 940, live);
+        let session = tracker.active.unwrap();
+        assert_eq!(session.first_pct, 41);
+        assert_eq!(session.seconds, 30.0);
+        assert!((session.mah - 12.5).abs() < 0.001);
+    }
+    #[test]
+    fn does_not_restore_stale_or_disconnected_history() {
+        let live = Sample { at: Instant::now(), pct: 44, ua: 1_500_000,
+            counter: None, watts: None, temp: None };
+        let mut tracker = ChargeTracker::default();
+        tracker.restore_active("900,41,350,1500000,4000000,Charging\n915,44,350,1500000,4000000,Discharging\n", 1000, live);
+        assert!(tracker.active.is_none());
+        tracker.restore_active("800,41,350,1500000,4000000,Charging\n815,44,350,1500000,4000000,Charging\n", 1000, live);
+        assert!(tracker.active.is_none());
     }
     #[test]
     fn integrates_partial_charging_and_rejects_gaps() {
