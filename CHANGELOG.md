@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.58
+
+- Ignore duplicate samples immediately after restoring a charging session.
+- Preserve restored progress without marking the session interrupted.
+
 ## 0.21.57
 
 - Restore an ongoing charging session from continuous history after daemon restart.

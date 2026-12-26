@@ -541,6 +541,11 @@ impl ChargeTracker {
         let Some(sample) = sample else { return self.finish() };
         if let Some(mut session) = self.active {
             let seconds = sample.at.saturating_duration_since(session.last.at).as_secs_f64();
+            // Restoration already installed the current sample. Replaying it
+            // must not end the session or add charge a second time.
+            if sample.at == session.last.at {
+                return false;
+            }
             // A transient sign reversal or missing reading is not a new charge.
             // Keep the original anchor briefly and never integrate across it.
             if sample.ua.signum() != session.last.ua.signum() && seconds <= 5.0 {
@@ -1138,6 +1143,11 @@ mod tests {
         assert_eq!(session.first_pct, 41);
         assert_eq!(session.seconds, 30.0);
         assert!((session.mah - 12.5).abs() < 0.001);
+        assert!(!tracker.update(Some(live)));
+        assert_eq!(tracker.active.unwrap().first_pct, 41);
+        assert_eq!(tracker.active.unwrap().seconds, 30.0);
+        assert!(!tracker.update(Some(Sample { at: start + Duration::from_secs(1), pct: 45, ..live })));
+        assert_eq!(tracker.active.unwrap().first_pct, 41);
     }
     #[test]
     fn does_not_restore_stale_or_disconnected_history() {
