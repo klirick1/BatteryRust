@@ -1001,6 +1001,10 @@ function remainingEstimate(){
  target.textContent=durationText(f.remaining_seconds);
  on.textContent=Number.isFinite(f.screen_on_seconds)?durationText(f.screen_on_seconds):'Learning';
  off.textContent=Number.isFinite(f.screen_off_seconds)?durationText(f.screen_off_seconds):'Learning';
+ on.title=f.screen_on_source==='Previous sessions'?'Previous sessions · Low confidence':(f.screen_on_source||'Learning');
+ off.title=f.screen_off_source==='Previous sessions'?'Previous sessions · Low confidence':(f.screen_off_source||'Learning');
+ if(f.screen_on_source==='Previous sessions'||f.screen_off_source==='Previous sessions')
+  source.textContent+=' · Screen estimates use history (low confidence)';
 }
 let detailPeriod='day',detailView='line',detailSelectedTime=null;
 document.getElementById('estimate-info-toggle').addEventListener('click',e=>{

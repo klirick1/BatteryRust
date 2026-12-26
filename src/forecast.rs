@@ -105,17 +105,36 @@ impl Forecasts {
         let screen = |name: &str| {
             let (mut seconds, mut delta) = (0u64, 0i64);
             for pair in self.points[start..].windows(2) {
-                if pair[0].screen == name {
+                if pair[0].screen == name && pair[1].screen == name {
                     seconds += pair[1].time-pair[0].time;
                     delta += (pair[1].pct-pair[0].pct).abs();
                 }
             }
+            let remaining = (if charging {100-last.pct} else {last.pct}) as f64;
             if seconds >= 300 && delta >= 2 {
-                format!("{:.0}", (if charging {100-last.pct} else {last.pct}) as f64 * seconds as f64 / delta as f64)
-            } else { "null".into() }
+                return (format!("{:.0}", remaining * seconds as f64 / delta as f64), "Current session");
+            }
+            // Pool only continuous, same-status historical intervals in the
+            // requested screen state. Ignore transitions and reversed levels.
+            let (mut past_seconds, mut past_delta) = (0u64, 0i64);
+            for pair in self.points[..=start].windows(2) {
+                let (a,b)=(&pair[0],&pair[1]);
+                let change=if charging { b.pct-a.pct } else { a.pct-b.pct };
+                if a.status == last.status && b.status == last.status
+                    && a.screen == name && b.screen == name && b.time-a.time <= 180
+                    && (0..=5).contains(&change) {
+                    past_seconds += b.time-a.time;
+                    past_delta += change;
+                }
+            }
+            if past_seconds >= 300 && past_delta >= 2 {
+                (format!("{:.0}", remaining * past_seconds as f64 / past_delta as f64), "Previous sessions")
+            } else { ("null".into(), "Learning") }
         };
-        format!("{{\"state\":\"Ready\",\"confidence\":\"{confidence}\",\"source\":\"{source}\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{},\"screen_off_seconds\":{},\"time\":{now},\"percent\":{},\"projected_percent\":{:.3}}}",
-            screen("On"), screen("Off"), last.pct,
+        let (on,on_source)=screen("On");
+        let (off,off_source)=screen("Off");
+        format!("{{\"state\":\"Ready\",\"confidence\":\"{confidence}\",\"source\":\"{source}\",\"charging\":{charging},\"remaining_seconds\":{remaining:.0},\"screen_on_seconds\":{on},\"screen_off_seconds\":{off},\"screen_on_source\":\"{on_source}\",\"screen_off_source\":\"{off_source}\",\"time\":{now},\"percent\":{},\"projected_percent\":{:.3}}}",
+            last.pct,
             if charging { last.pct as f64 + (100-last.pct) as f64 * (remaining.min(21600.0)/remaining) }
             else { last.pct as f64 * (1.0-remaining.min(21600.0)/remaining) })
     }
@@ -158,5 +177,15 @@ mod tests {
         let json=f.json(1930);
         assert!(json.contains("Previous sessions"));
         assert!(json.contains("Low"));
+    }
+    #[test]
+    fn screen_forecast_uses_matching_history() {
+        let mut f=Forecasts::default();
+        for i in 0..=60 { f.record(1000+i*15,Some(80-(i/20) as i64),"Discharging","Off"); }
+        f.record(1915,Some(77),"Charging","On");
+        f.record(1930,Some(77),"Discharging","On");
+        let json=f.json(1930);
+        assert!(json.contains("\"screen_off_source\":\"Previous sessions\""));
+        assert!(json.contains("\"screen_on_seconds\":null"));
     }
 }

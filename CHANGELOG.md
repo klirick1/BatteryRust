@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.59
+
+- Estimate Screen On and Screen Off time from matching historical charging or discharging data.
+- Label historical screen estimates as low confidence and prefer current-session data when sufficient.
+
 ## 0.21.58
 
 - Ignore duplicate samples immediately after restoring a charging session.
