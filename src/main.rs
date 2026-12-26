@@ -358,6 +358,7 @@ struct Session {
     peak_temp: Option<i64>,
     bands: [f64; 10],
     band_delta: [i64; 10],
+    pending_gap: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -482,11 +483,24 @@ impl ChargeTracker {
     fn update(&mut self, sample: Option<Sample>) -> bool {
         let Some(sample) = sample else { return self.finish() };
         if let Some(mut session) = self.active {
-            let seconds = sample.at.duration_since(session.last.at).as_secs_f64();
+            let seconds = sample.at.saturating_duration_since(session.last.at).as_secs_f64();
+            // A transient sign reversal or missing reading is not a new charge.
+            // Keep the original anchor briefly and never integrate across it.
+            if sample.ua.signum() != session.last.ua.signum() && seconds <= 5.0 {
+                session.pending_gap = true;
+                self.active = Some(session);
+                return false;
+            }
             let valid = seconds > 0.0 && seconds <= 5.0
                 && sample.pct >= session.last.pct && sample.pct - session.last.pct <= 5
                 && sample.ua.signum() == session.last.ua.signum();
             if valid {
+                if session.pending_gap {
+                    session.last = sample;
+                    session.pending_gap = false;
+                    self.active = Some(session);
+                    return false;
+                }
                 let band = (session.last.pct as usize / 10).min(9);
                 session.bands[band] += seconds;
                 session.band_delta[band] += sample.pct - session.last.pct;
@@ -502,12 +516,27 @@ impl ChargeTracker {
                 self.active = Some(session);
                 return false;
             }
+            eprintln!("charge tracker reset: {}", if seconds > 5.0 { "sample gap" }
+                else if sample.pct < session.last.pct || sample.pct - session.last.pct > 5 { "percentage jump" }
+                else if sample.ua.signum() != session.last.ua.signum() { "persistent current reversal" }
+                else { "invalid sample interval" });
         }
         let saved = self.finish_with_gap(true);
         self.active = Some(Session { first_pct: sample.pct, last: sample, mah: 0.0, seconds: 0.0,
             first_counter: sample.counter, watt_seconds: 0.0, power_seconds: 0.0,
-            peak_watts: sample.watts, peak_temp: sample.temp, bands: [0.0; 10], band_delta: [0; 10] });
+            peak_watts: sample.watts, peak_temp: sample.temp, bands: [0.0; 10], band_delta: [0; 10], pending_gap: false });
         saved
+    }
+
+    fn missing_charging_sample(&mut self) -> bool {
+        let Some(mut session) = self.active else { return false };
+        if session.last.at.elapsed() > Duration::from_secs(5) {
+            eprintln!("charge tracker reset: charging sensor unavailable");
+            return self.finish_with_gap(true);
+        }
+        session.pending_gap = true;
+        self.active = Some(session);
+        false
     }
 
     fn persist(&self) {
@@ -765,7 +794,10 @@ fn run() {
                     watts: power_values(Some(ua), voltage).map(|p| p.0), temp: temp.filter(|v| (-400..=1000).contains(v)) }),
             _ => None,
         };
-        if tracker.update(sample) { tracker.persist(); }
+        let saved = if sample.is_none() && status == "Charging" {
+            tracker.missing_charging_sample()
+        } else { tracker.update(sample) };
+        if saved { tracker.persist(); }
         if tick % refresh_seconds() == 0 {
             let mask = notification_mask();
             if mask & 1 != 0 { publish_power(current, voltage, &status, pct); }
@@ -1001,6 +1033,31 @@ mod tests {
         assert!(consistent_estimates(&[flagged]).is_empty());
         let missing = Estimate { quality_flags: 0, counter_mah: None, ..flagged };
         assert_eq!(consistent_estimates(&[missing]).len(), 1);
+    }
+    #[test]
+    fn transient_reversal_preserves_start_without_integrating_gap() {
+        let start = Instant::now();
+        let sample = Sample { at: start, pct: 41, ua: 1_500_000,
+            counter: None, watts: None, temp: None };
+        let mut tracker = ChargeTracker::default();
+        tracker.update(Some(sample));
+        tracker.update(Some(Sample { at: start + Duration::from_secs(1), ..sample }));
+        tracker.update(Some(Sample { at: start + Duration::from_secs(2), ua: -100, ..sample }));
+        tracker.update(Some(Sample { at: start + Duration::from_secs(3), ..sample }));
+        let active = tracker.active.unwrap();
+        assert_eq!(active.first_pct, 41);
+        assert_eq!(active.seconds, 1.0);
+        assert!(!active.pending_gap);
+    }
+    #[test]
+    fn long_gap_starts_new_session() {
+        let start = Instant::now();
+        let sample = Sample { at: start, pct: 41, ua: 1_500_000,
+            counter: None, watts: None, temp: None };
+        let mut tracker = ChargeTracker::default();
+        tracker.update(Some(sample));
+        tracker.update(Some(Sample { at: start + Duration::from_secs(10), pct: 42, ..sample }));
+        assert_eq!(tracker.active.unwrap().first_pct, 42);
     }
     #[test]
     fn integrates_partial_charging_and_rejects_gaps() {

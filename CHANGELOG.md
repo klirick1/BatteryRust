@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.56
+
+- Preserve charging session starts across brief current reversals and missing readings.
+- Log session reset reasons and avoid integrating across measurement gaps.
+
 ## 0.21.55
 
 - Weight battery health estimates by charging coverage and counter cross-checks.
