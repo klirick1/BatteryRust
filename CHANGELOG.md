@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.60
+
+- Allow password-free dashboard access from private LAN addresses.
+- Keep settings changes and module updates restricted to localhost.
+
 ## 0.21.59
 
 - Estimate Screen On and Screen Off time from matching historical charging or discharging data.

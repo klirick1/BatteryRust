@@ -1,4 +1,4 @@
-use std::{fs, io::{Read, Write}, net::TcpListener, path::Path, process::{Command, Stdio}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
+use std::{fs, io::{Read, Write}, net::{IpAddr, TcpListener}, path::Path, process::{Command, Stdio}, thread, time::{Duration, Instant, SystemTime, UNIX_EPOCH}};
 use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 mod forecast;
@@ -797,10 +797,17 @@ fn restore_legacy_pause() {
         let _ = fs::remove_file(marker);
     }
 }
+fn lan_peer(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_loopback() || ip.to_ipv4_mapped().is_some_and(|v| lan_peer(IpAddr::V4(v))),
+    }
+}
+
 fn run() {
     let _ = fs::create_dir_all(DATA);
     restore_legacy_pause();
-    let listener = TcpListener::bind("127.0.0.1:8765").ok();
+    let listener = TcpListener::bind("0.0.0.0:8765").ok();
     if let Some(l) = &listener { let _ = l.set_nonblocking(true); }
     let mut tick = 0u32;
     let mut power_enabled = true;
@@ -899,7 +906,8 @@ fn run() {
         previous_status = status.clone();
         if let Some(l) = &listener {
             for _ in 0..4 {
-                let Ok((mut stream, _)) = l.accept() else { break };
+                let Ok((mut stream, peer)) = l.accept() else { break };
+                if !lan_peer(peer.ip()) { continue; }
                 let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
                 let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                 let mut buf = Vec::with_capacity(1024);
@@ -1008,6 +1016,13 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn accepts_private_lan_and_rejects_public_peers() {
+        assert!(super::lan_peer("192.168.1.10".parse().unwrap()));
+        assert!(super::lan_peer("10.0.0.2".parse().unwrap()));
+        assert!(super::lan_peer("127.0.0.1".parse().unwrap()));
+        assert!(!super::lan_peer("8.8.8.8".parse().unwrap()));
+    }
     #[test]
     fn rejects_invalid_update_metadata() {
         use super::update_info;

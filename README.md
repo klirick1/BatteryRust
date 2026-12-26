@@ -31,7 +31,10 @@ storage. Status changes always split sessions.
 Settings can export and restore history CSV files. Restore replaces the current
 history and saves a copy as history.before-restore.csv.
 The local dashboard opens from the Magisk module action or at
-`http://127.0.0.1:8765/`. It has no network access beyond loopback.
+`http://127.0.0.1:8765/`. From another device on the same LAN, open
+`http://PHONE_LAN_IP:8765/`. The dashboard is available without a password
+to private IPv4 and link-local clients. Use a trusted network. Module updates
+and settings changes remain restricted to the phone's loopback dashboard.
 
 ## Build
 
