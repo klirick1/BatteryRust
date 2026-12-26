@@ -546,12 +546,12 @@ async function healthUpdate(){try{
  document.getElementById('learning-label').textContent='Learning progress · '+(h.learning_percent||0)+'%';
  document.getElementById('confidence-details').textContent='Target: 5 consistent sessions and 200 percentage points. '
   +(h.excluded_samples||0)+' inconsistent samples excluded.';
- document.getElementById('confidence-reason').textContent=h.session_confidence==='Higher'
+ document.getElementById('confidence-reason').textContent=h.confidence_reason|| (h.session_confidence==='Higher'
   ?'Several sessions agree closely. The estimate can still change with temperature and sensor readings.'
   :h.session_confidence==='Collecting'?'No valid charging session yet. Record at least 20 percentage points over 5 minutes.'
   :h.session_confidence==='Low'?'Too few consistent sessions or too little charge coverage for a stable estimate.'
-  :'The estimate is still learning. More consistent sessions can improve confidence.';
- if(h.session_confidence==='Collecting'){
+  :'The estimate is still learning. More consistent sessions can improve confidence.');
+ if(h.session_confidence==='Collecting'&&!h.confidence_reason){
   document.getElementById('confidence-reason').textContent='Learning has not completed a valid session. Current progress resets if charging stops before +20% over 5 minutes. Kernel capacity may still be shown on the dashboard.';
  }
  drawHealth(h.session_samples,h.session_capacity_mah);
@@ -587,15 +587,18 @@ function drawHealth(samples,average){
  if(Number.isFinite(average))add('line',{x1:58,y1:y(average),x2:328,y2:y(average),stroke:'var(--color-charge)','stroke-dasharray':'5 4','stroke-width':2});
  shown.forEach((s,i)=>{
   const label=(Number.isFinite(s.time)&&s.time>0?new Date(s.time*1000).toLocaleString():'Undated session '+(i+1))
-   +' · '+s.capacity_mah+' mAh · +'+s.delta+'%';
-  const dot=add('circle',{cx:x(i),cy:y(s.capacity_mah),r:4,fill:'var(--color-accent)',tabindex:0,'aria-label':label});
+   +' · '+s.capacity_mah+' mAh · +'+s.delta+'%'
+   +(s.quality?' · '+s.quality:'')+(s.accepted===false?' · Excluded from estimate':'')
+   +(s.counter_mismatch?' · Counter differs from integrated current':'')
+   +(s.interrupted?' · Measurement continuity lost':'');
+  const dot=add('circle',{cx:x(i),cy:y(s.capacity_mah),r:4,fill:s.accepted===false?'#f59e0b':'var(--color-accent)',tabindex:0,'aria-label':label});
   dot.addEventListener('click',()=>{detail.textContent=label});
   dot.addEventListener('focus',()=>{detail.textContent=label});
  });
  const date=t=>new Date(t*1000).toLocaleDateString();
  add('text',{x:58,y:164,fill:'#aab9cd','font-size':10},dated.length?date(firstTime):'1');
  add('text',{x:328,y:164,fill:'#aab9cd','font-size':10,'text-anchor':'end'},dated.length?date(lastTime):String(shown.length));
- detail.textContent='Blue points: session capacity · Dashed green: weighted estimate · mAh'
+ detail.textContent='Blue: accepted · Amber: excluded · Dashed green: weighted estimate · Tap a point for details'
   +(dated.length&&dated.length<valid.length?' · Undated samples omitted from time chart.':'');
 }
 async function ramUpdate(){try{

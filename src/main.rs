@@ -367,20 +367,41 @@ struct Estimate {
     timestamp: Option<u64>,
     seconds: Option<u64>,
     counter_mah: Option<f64>,
+    end_pct: Option<i64>,
+    quality_flags: u8,
+}
+
+const COUNTER_MISMATCH: u8 = 1;
+const INTERRUPTED: u8 = 2;
+const COUNTER_STAGNANT: u8 = 4;
+const EXCLUSION_FLAGS: u8 = COUNTER_MISMATCH | INTERRUPTED | COUNTER_STAGNANT;
+
+fn quality_label(e: &Estimate) -> &'static str {
+    if e.quality_flags & COUNTER_STAGNANT != 0 { "Counter stagnant" }
+    else if e.quality_flags & COUNTER_MISMATCH != 0 { "Sensor mismatch" }
+    else if e.quality_flags & INTERRUPTED != 0 { "Interrupted" }
+    else if e.end_pct.is_some_and(|p| p >= 90) { "Near full" }
+    else if e.delta >= 30 { "Extended" } else { "Partial" }
 }
 
 impl Session {
-    fn finish(self) -> Option<Estimate> {
+    fn finish(self, interrupted: bool) -> Option<Estimate> {
         let delta = self.last.pct - self.first_pct;
         if delta < 20 || self.seconds < 300.0 { return None; }
         let capacity = self.mah * 100.0 / delta as f64;
-        let counter_mah = self.first_counter.zip(self.last.counter)
-            .map(|(a, b)| (b - a) as f64 / 1000.0)
+        let raw_counter = self.first_counter.zip(self.last.counter)
+            .map(|(a, b)| (b - a) as f64 / 1000.0);
+        let counter_mah = raw_counter
             .filter(|v| *v > 0.0 && self.mah > 0.0 && (*v - self.mah).abs() <= self.mah * 0.20);
+        let quality_flags = (if interrupted { INTERRUPTED } else { 0 })
+            | (if raw_counter == Some(0.0) { COUNTER_STAGNANT }
+               else if raw_counter.is_some() && counter_mah.is_none() { COUNTER_MISMATCH } else { 0 });
         (100.0..=30000.0).contains(&capacity).then_some(Estimate {
             delta, mah: self.mah, timestamp: Some(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()),
             seconds: Some(self.seconds as u64),
             counter_mah,
+            end_pct: Some(self.last.pct),
+            quality_flags,
         })
     }
 }
@@ -400,12 +421,29 @@ fn median(values: &[f64]) -> f64 {
 }
 
 fn consistent_estimates(estimates: &[Estimate]) -> Vec<Estimate> {
+    let clean: Vec<_> = estimates.iter().copied().filter(|e| e.quality_flags & EXCLUSION_FLAGS == 0).collect();
+    let estimates = clean.as_slice();
     if estimates.len() < 3 { return estimates.to_vec(); }
     let values: Vec<_> = estimates.iter().map(|e| e.mah * 100.0 / e.delta as f64).collect();
     let center = median(&values);
     let deviations: Vec<_> = values.iter().map(|v| (v - center).abs()).collect();
     let limit = (3.0 * median(&deviations)).max(center * 0.10);
     estimates.iter().zip(deviations).filter_map(|(e, d)| (d <= limit).then_some(*e)).collect()
+}
+
+// Longer gains reduce the effect of integer percentage rounding. A near-full
+// endpoint is useful context, but is never required for a partial session.
+fn estimate_weight(e: &Estimate) -> f64 {
+    let gain = e.delta.clamp(20, 60) as f64 / 20.0;
+    let endpoint = if e.end_pct.is_some_and(|p| p >= 90) { 1.15 } else { 1.0 };
+    let counter = if e.counter_mah.is_some() { 1.0 } else { 0.85 };
+    gain * gain * endpoint * counter
+}
+
+fn weighted_capacity(estimates: &[Estimate]) -> Option<f64> {
+    let weight: f64 = estimates.iter().map(estimate_weight).sum();
+    if weight <= 0.0 { return None; }
+    Some(estimates.iter().map(|e| e.mah * 100.0 / e.delta as f64 * estimate_weight(e)).sum::<f64>() / weight)
 }
 
 impl ChargeTracker {
@@ -421,13 +459,21 @@ impl ChargeTracker {
             if !(10..=100).contains(&delta) || !(100.0..=30000.0).contains(&(mah * 100.0 / delta as f64)) {
                 return None;
             }
-            Some(Estimate { delta, mah, timestamp, seconds, counter_mah })
+            let end_pct = fields.next().and_then(|s| s.parse::<i64>().ok())
+                .filter(|p| (delta..=100).contains(p));
+            let quality_flags = fields.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0)
+                & EXCLUSION_FLAGS;
+            Some(Estimate { delta, mah, timestamp, seconds, counter_mah, end_pct, quality_flags })
         }).collect::<Vec<_>>();
         Self { active: None, estimates: estimates.into_iter().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect() }
     }
 
     fn finish(&mut self) -> bool {
-        let Some(estimate) = self.active.take().and_then(Session::finish) else { return false };
+        self.finish_with_gap(false)
+    }
+
+    fn finish_with_gap(&mut self, interrupted: bool) -> bool {
+        let Some(estimate) = self.active.take().and_then(|s| s.finish(interrupted)) else { return false };
         self.estimates.push(estimate);
         if self.estimates.len() > 20 { self.estimates.remove(0); }
         true
@@ -457,7 +503,7 @@ impl ChargeTracker {
                 return false;
             }
         }
-        let saved = self.finish();
+        let saved = self.finish_with_gap(true);
         self.active = Some(Session { first_pct: sample.pct, last: sample, mah: 0.0, seconds: 0.0,
             first_counter: sample.counter, watt_seconds: 0.0, power_seconds: 0.0,
             peak_watts: sample.watts, peak_temp: sample.temp, bands: [0.0; 10], band_delta: [0; 10] });
@@ -465,8 +511,9 @@ impl ChargeTracker {
     }
 
     fn persist(&self) {
-        let data: String = self.estimates.iter().map(|e| format!("{},{:.6},{},{},{}\n", e.delta, e.mah,
-            e.timestamp.unwrap_or(0), e.seconds.unwrap_or(0), e.counter_mah.map_or_else(String::new, |v| format!("{v:.6}")))).collect();
+        let data: String = self.estimates.iter().map(|e| format!("{},{:.6},{},{},{},{},{}\n", e.delta, e.mah,
+            e.timestamp.unwrap_or(0), e.seconds.unwrap_or(0), e.counter_mah.map_or_else(String::new, |v| format!("{v:.6}")),
+            e.end_pct.map_or_else(String::new, |v| v.to_string()), e.quality_flags)).collect();
         let tmp = format!("{DATA}/charge-sessions.tmp");
         if fs::write(&tmp, data).is_ok() {
             let _ = fs::rename(tmp, format!("{DATA}/charge-sessions.csv"));
@@ -476,22 +523,42 @@ impl ChargeTracker {
     fn json(&self) -> String {
         let accepted = consistent_estimates(&self.estimates);
         let coverage: i64 = accepted.iter().map(|e| e.delta).sum();
-        let total: f64 = accepted.iter().map(|e| e.mah).sum();
-        let capacity = if coverage > 0 { format!("{:.0}", total * 100.0 / coverage as f64) } else { "null".into() };
-        let mean = if coverage > 0 { total * 100.0 / coverage as f64 } else { 0.0 };
+        let mean = weighted_capacity(&accepted).unwrap_or(0.0);
+        let capacity = if mean > 0.0 { format!("{mean:.0}") } else { "null".into() };
         let spread = if mean > 0.0 {
             accepted.iter().map(|e| (e.mah * 100.0 / e.delta as f64 - mean).abs() / mean)
                 .fold(0.0_f64, f64::max)
         } else { 1.0 };
-        let confidence = if accepted.len() >= 5 && coverage >= 200 && spread <= 0.10 { "Higher" }
+        let verified_coverage: i64 = accepted.iter().filter(|e| e.counter_mah.is_some()).map(|e| e.delta).sum();
+        let confidence = if accepted.len() >= 5 && coverage >= 200 && spread <= 0.10
+            && verified_coverage * 2 >= coverage { "Higher" }
             else if accepted.len() >= 3 && coverage >= 100 && spread <= 0.15 { "Moderate" }
             else if coverage > 0 { "Low" } else { "Collecting" };
         let progress = self.active.map_or(0, |s| s.last.pct - s.first_pct);
         let learning = ((accepted.len() * 100 / 5).min(100)).min((coverage as usize * 100 / 200).min(100));
         let samples = self.estimates.iter().map(|e|
-            format!("{{\"delta\":{},\"capacity_mah\":{:.0},\"time\":{},\"seconds\":{}}}",
-                e.delta, e.mah * 100.0 / e.delta as f64, opt_u64(e.timestamp), opt_u64(e.seconds))
+            format!("{{\"delta\":{},\"capacity_mah\":{:.0},\"time\":{},\"seconds\":{},\"end_pct\":{},\"quality\":\"{}\",\"accepted\":{},\"counter_mismatch\":{},\"interrupted\":{},\"counter_stagnant\":{}}}",
+                e.delta, e.mah * 100.0 / e.delta as f64, opt_u64(e.timestamp), opt_u64(e.seconds),
+                opt(e.end_pct), quality_label(e),
+                accepted.iter().any(|a| a.timestamp == e.timestamp && a.delta == e.delta && a.mah == e.mah),
+                e.quality_flags & COUNTER_MISMATCH != 0, e.quality_flags & INTERRUPTED != 0,
+                e.quality_flags & COUNTER_STAGNANT != 0)
         ).collect::<Vec<_>>().join(",");
+        let reason = if coverage == 0 {
+            "Complete a continuous charge of at least 20 percentage points over 5 minutes."
+        } else if accepted.len() < 3 {
+            "More consistent charging sessions are needed."
+        } else if coverage < 100 {
+            "More total charge coverage is needed."
+        } else if spread > 0.15 {
+            "Session estimates still vary substantially."
+        } else if verified_coverage * 2 < coverage {
+            "Charge counter cross-check is unavailable for most accepted coverage."
+        } else if confidence != "Higher" {
+            "Estimate available; more consistent sessions can improve confidence."
+        } else {
+            "Several sessions agree closely."
+        };
         let counter_coverage: i64 = accepted.iter().filter(|e| e.counter_mah.is_some()).map(|e| e.delta).sum();
         let counter_total: f64 = accepted.iter().filter_map(|e| e.counter_mah).sum();
         let counter_capacity = if counter_coverage > 0 { format!("{:.0}", counter_total * 100.0 / counter_coverage as f64) } else { "null".into() };
@@ -503,7 +570,7 @@ impl ChargeTracker {
                 .collect::<Vec<_>>().join(",");
             format!("{{\"seconds\":{:.0},\"charge_mah\":{:.1},\"average_watts\":{avg},\"peak_watts\":{peak},\"peak_temp_deci_c\":{},\"bands\":[{bands}]}}", s.seconds, s.mah, opt(s.peak_temp))
         });
-        format!("\"counter_capacity_mah\":{counter_capacity},\"live_session\":{live},\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"learning_percent\":{learning},\"excluded_samples\":{},\"session_samples\":[{samples}]",
+        format!("\"confidence_reason\":\"{reason}\",\"counter_capacity_mah\":{counter_capacity},\"live_session\":{live},\"session_capacity_mah\":{capacity},\"session_count\":{},\"session_coverage\":{coverage},\"session_confidence\":\"{confidence}\",\"session_progress\":{progress},\"learning_percent\":{learning},\"excluded_samples\":{},\"session_samples\":[{samples}]",
             accepted.len(), self.estimates.len() - accepted.len())
     }
 }
@@ -898,9 +965,42 @@ mod tests {
     #[test]
     fn rejects_outliers_after_three_samples() {
         let estimates = [4000.0, 4020.0, 3980.0, 9000.0].map(|capacity| Estimate {
-            delta: 40, mah: capacity * 0.4, timestamp: None, seconds: None, counter_mah: None
+            delta: 40, mah: capacity * 0.4, timestamp: None, seconds: None, counter_mah: None, end_pct: None, quality_flags: 0
         });
         assert_eq!(consistent_estimates(&estimates).len(), 3);
+    }
+    #[test]
+    fn weights_longer_sessions_and_near_full_endpoints() {
+        let short = Estimate { delta: 20, mah: 800.0, timestamp: None, seconds: None,
+            counter_mah: None, end_pct: None, quality_flags: 0 };
+        let long = Estimate { delta: 40, mah: 1680.0, end_pct: Some(95), ..short };
+        let result = super::weighted_capacity(&[short, long]).unwrap();
+        assert!(result > 4080.0 && result < 4200.0);
+        assert_eq!(super::weighted_capacity(&[]), None);
+    }
+    #[test]
+    fn excludes_flagged_sessions_from_health_estimate() {
+        let clean = Estimate { delta: 40, mah: 1600.0, timestamp: None, seconds: None,
+            counter_mah: None, end_pct: None, quality_flags: 0 };
+        let flagged = Estimate { quality_flags: super::COUNTER_MISMATCH | super::INTERRUPTED, ..clean };
+        assert_eq!(consistent_estimates(&[clean, flagged]).len(), 1);
+        assert_eq!(super::quality_label(&flagged), "Sensor mismatch");
+    }
+    #[test]
+    fn stagnant_counter_is_excluded_but_missing_counter_is_not() {
+        let start = Instant::now();
+        let mut tracker = ChargeTracker::default();
+        for second in 0..=360 {
+            tracker.update(Some(Sample { at: start + Duration::from_secs(second),
+                pct: 20 + (second / 18) as i64, ua: 3_600_000, counter: Some(1_000_000),
+                watts: None, temp: None }));
+        }
+        assert!(tracker.update(None));
+        let flagged = tracker.estimates[0];
+        assert_eq!(flagged.quality_flags, super::COUNTER_STAGNANT);
+        assert!(consistent_estimates(&[flagged]).is_empty());
+        let missing = Estimate { quality_flags: 0, counter_mah: None, ..flagged };
+        assert_eq!(consistent_estimates(&[missing]).len(), 1);
     }
     #[test]
     fn integrates_partial_charging_and_rejects_gaps() {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.55
+
+- Weight battery health estimates by charging coverage and counter cross-checks.
+- Flag stagnant or mismatched counters and interrupted measurements.
+- Show session quality and exclusion reasons in the health chart.
+
 ## 0.21.54
 
 - Refresh Time Remaining and Current Session every second on active pages.
