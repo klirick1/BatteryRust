@@ -234,6 +234,7 @@
 <p id="confidence-reason" class="mt-2 text-xs text-muted"></p>
 <p id="session-health" class="mt-1 text-xs text-muted"></p>
 <p id="counter-comparison" class="mt-1 text-xs text-muted"></p>
+<p id="session-rejections" class="mt-1 text-xs text-muted"></p>
 <p id="live-session-stats" class="mt-1 text-xs text-muted"></p>
 </div>
 <div class="mt-4 rounded-xl bg-panel-high p-3">
@@ -537,6 +538,11 @@ async function healthUpdate(){try{
  document.getElementById('counter-comparison').textContent=Number.isFinite(h.counter_capacity_mah)
   ?'Charge counter cross-check · '+h.counter_capacity_mah+' mAh (within 20% of integrated current)'
   :'Charge counter cross-check unavailable or inconsistent.';
+ const rejected=(h.session_samples||[]).filter(s=>!s.accepted);
+ document.getElementById('session-rejections').textContent=rejected.length
+  ?'Excluded sessions · '+rejected.map(s=>('+'+s.delta+'% · '+
+    (s.counter_stagnant?'Counter stagnant':s.counter_mismatch?'Counter mismatch':s.interrupted?'Measurement interrupted':s.quality||'Inconsistent'))).join(' | ')
+  :'No excluded sessions.';
  const live=h.live_session;
  document.getElementById('live-session-stats').textContent=live
   ?'Current session · '+Math.floor(live.seconds/60)+' min · '+live.charge_mah+' mAh · average '+(Number.isFinite(live.average_watts)?live.average_watts+' W':'—')+' · peak '+(Number.isFinite(live.peak_watts)?live.peak_watts+' W':'—')+' · max '+(Number.isFinite(live.peak_temp_deci_c)?(live.peak_temp_deci_c/10).toFixed(1)+' °C':'—')

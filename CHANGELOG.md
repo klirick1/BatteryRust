@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.61
+
+- Validate short charging measurement gaps using charge counter changes.
+- Re-evaluate completed charging history and display excluded session reasons.
+
 ## 0.21.60
 
 - Allow password-free dashboard access from private LAN addresses.

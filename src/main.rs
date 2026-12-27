@@ -448,6 +448,78 @@ fn weighted_capacity(estimates: &[Estimate]) -> Option<f64> {
 }
 
 impl ChargeTracker {
+    // Re-evaluate completed charging runs from the sampled history. For
+    // intervals over the normal logging cadence use the observed counter
+    // difference only when it is consistent with adjacent current readings.
+    fn recover_completed(&mut self, history: &str) -> bool {
+        let mut run: Vec<(u64, i64, i64, Option<i64>)> = Vec::new();
+        let mut changed = false;
+        let mut commit = |run: &mut Vec<(u64, i64, i64, Option<i64>)>, completed: bool| {
+            if completed && run.len() >= 2 {
+                let first = run[0];
+                let last = *run.last().unwrap();
+                let delta = last.1 - first.1;
+                let duration = last.0.saturating_sub(first.0);
+                let mut mah = 0.0;
+                let mut valid = delta >= 20 && duration >= 300;
+                for pair in run.windows(2) {
+                    let (a,b) = (pair[0], pair[1]);
+                    let dt = b.0.saturating_sub(a.0);
+                    if dt == 0 || dt > 60 || b.1 < a.1 || b.1-a.1 > 5 || a.2.signum() != b.2.signum() {
+                        valid = false; break;
+                    }
+                    let expected = (a.2.abs() as f64 + b.2.abs() as f64) * 0.5 * dt as f64 / 3_600_000.0;
+                    if dt > 25 {
+                        let Some((x,y)) = a.3.zip(b.3) else { valid = false; break };
+                        let observed = (y-x) as f64 / 1000.0;
+                        if observed <= 0.0 || (observed-expected).abs() > (expected*0.50).max(2.0) {
+                            valid = false; break;
+                        }
+                        mah += observed;
+                    } else { mah += expected; }
+                }
+                let counter = first.3.zip(last.3).map(|(a,b)| (b-a) as f64 / 1000.0);
+                let verified = counter.filter(|v| *v > 0.0 && mah > 0.0 && (*v-mah).abs() <= mah*0.20);
+                let capacity = if delta > 0 { mah*100.0/delta as f64 } else { 0.0 };
+                if valid && verified.is_some() && (100.0..=30000.0).contains(&capacity) {
+                    let overlaps = |e: &Estimate| e.timestamp.zip(e.seconds).is_some_and(|(end,secs)|
+                        end >= first.0 && end.saturating_sub(secs) <= last.0);
+                    // Replace only overlapping interrupted candidates, preserving
+                    // any already accepted estimate for the same run.
+                    if !self.estimates.iter().any(|e| overlaps(e) && e.quality_flags == 0) {
+                        self.estimates.retain(|e| !(overlaps(e) && e.quality_flags & INTERRUPTED != 0));
+                        self.estimates.push(Estimate { delta, mah, timestamp: Some(last.0),
+                            seconds: Some(duration), counter_mah: verified, end_pct: Some(last.1), quality_flags: 0 });
+                        if self.estimates.len() > 20 { self.estimates.remove(0); }
+                        changed = true;
+                    }
+                }
+            }
+            run.clear();
+        };
+        for line in history.lines() {
+            let f: Vec<_> = line.split(',').collect();
+            if f.len() < 6 { commit(&mut run, false); continue; }
+            if f[5] != "Charging" {
+                commit(&mut run, matches!(f[5], "Full" | "Discharging" | "Not charging"));
+                continue;
+            }
+            let (Ok(t),Ok(p),Ok(i)) = (f[0].parse::<u64>(),f[1].parse::<i64>(),f[3].parse::<i64>()) else {
+                commit(&mut run, false); continue;
+            };
+            if !(0..=100).contains(&p) || i == 0 || !(-10_000_000..=10_000_000).contains(&i) {
+                commit(&mut run, false); continue;
+            }
+            let counter = f.get(7).and_then(|v| v.parse::<i64>().ok()).filter(|v| (1..=30_000_000).contains(v));
+            if let Some(&(prev,pp,_,_)) = run.last() {
+                if t <= prev || t-prev > 60 || p < pp || p-pp > 5 { commit(&mut run, false); }
+            }
+            run.push((t,p,i,counter));
+        }
+        // An unfinished run may still be charging. Leave it to the live tracker.
+        changed
+    }
+
     // Restore the most recent continuous charging run from the sampled log.
     // The log is normally written every 15 seconds; map wall times onto the
     // current monotonic clock only after validating the entire suffix.
@@ -553,6 +625,24 @@ impl ChargeTracker {
                 self.active = Some(session);
                 return false;
             }
+            // A delayed loop can still be bridged by the observed counter.
+            // Never extrapolate current over a missing interval.
+            if seconds > 5.0 && seconds <= 60.0 && sample.pct >= session.last.pct
+                && sample.pct - session.last.pct <= 5
+                && sample.ua.signum() == session.last.ua.signum() {
+                if let Some((a,b)) = session.last.counter.zip(sample.counter) {
+                    let observed = (b-a) as f64 / 1000.0;
+                    let expected = (sample.ua.abs() as f64 + session.last.ua.abs() as f64) * 0.5 * seconds / 3_600_000.0;
+                    if observed > 0.0 && (observed-expected).abs() <= (expected*0.50).max(2.0) {
+                        session.mah += observed;
+                        session.seconds += seconds;
+                        session.last = sample;
+                        session.pending_gap = false;
+                        self.active = Some(session);
+                        return false;
+                    }
+                }
+            }
             let valid = seconds > 0.0 && seconds <= 5.0
                 && sample.pct >= session.last.pct && sample.pct - session.last.pct <= 5
                 && sample.ua.signum() == session.last.ua.signum();
@@ -592,7 +682,7 @@ impl ChargeTracker {
 
     fn missing_charging_sample(&mut self) -> bool {
         let Some(mut session) = self.active else { return false };
-        if session.last.at.elapsed() > Duration::from_secs(5) {
+        if session.last.at.elapsed() > Duration::from_secs(60) {
             eprintln!("charge tracker reset: charging sensor unavailable");
             return self.finish_with_gap(true);
         }
@@ -813,6 +903,8 @@ fn run() {
     let mut power_enabled = true;
     let mut previous_status = String::new();
     let mut tracker = ChargeTracker::load();
+    let history = read(format!("{DATA}/history.csv"));
+    if tracker.recover_completed(&history) { tracker.persist(); }
     let mut restore_pending = true;
     let mut forecasts = forecast::Forecasts::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
     let mut sessions = session_stats::Sessions::load(&format!("{DATA}/history.prev.csv"), &format!("{DATA}/history.csv"));
@@ -1173,6 +1265,23 @@ mod tests {
         assert!(tracker.active.is_none());
         tracker.restore_active("800,41,350,1500000,4000000,Charging\n815,44,350,1500000,4000000,Charging\n", 1000, live);
         assert!(tracker.active.is_none());
+    }
+    #[test]
+    fn recovers_completed_run_using_verified_counter_across_gap() {
+        let mut history=String::new();
+        for i in 0..=40 {
+            let t=1000+i*15+if i>=20 { 20 } else { 0 };
+            let pct=40+i/2;
+            let counter=1_000_000+i*15_000+if i>=20 { 20_000 } else { 0 };
+            history.push_str(&format!("{t},{pct},350,3600000,4000000,Charging,Off,{counter}\n"));
+        }
+        history.push_str("1621,60,350,0,4000000,Full,Off,1620000\n");
+        let mut tracker=ChargeTracker::default();
+        assert!(tracker.recover_completed(&history));
+        assert_eq!(tracker.estimates.len(),1);
+        assert_eq!(tracker.estimates[0].delta,20);
+        assert!(!tracker.recover_completed(&history));
+        assert_eq!(tracker.estimates.len(),1);
     }
     #[test]
     fn integrates_partial_charging_and_rejects_gaps() {
