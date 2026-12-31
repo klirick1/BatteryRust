@@ -740,6 +740,7 @@ document.querySelectorAll('[data-period]').forEach(b=>b.addEventListener('click'
   x.className='rounded-lg px-3 py-2 text-xs '+(active?'bg-sky-700':'bg-panel-high');
  });
  draw();
+ if(chartPeriod!=='day'||historyKind==='full')historyLoad();
 }));
 document.querySelectorAll('[data-chart-view]').forEach(button=>button.addEventListener('click',()=>{
  chartMode=button.dataset.chartView;
@@ -985,11 +986,13 @@ function batteryForecast(samples,now){
   remaining:f.remaining_seconds,charging:f.charging};
 }
 async function forecastUpdate(){
+ const previous=JSON.stringify(daemonForecast);
  try{
   const r=await fetch('/forecast',{cache:'no-store'});
   if(!r.ok)throw Error();
   daemonForecast=await r.json();
  }catch(e){daemonForecast=null;}
+ if(previous===JSON.stringify(daemonForecast))return;
  remainingEstimate();renderBatteryDetail();draw();
 }
 function remainingEstimate(){
@@ -1353,7 +1356,7 @@ function historyList(){
   list.appendChild(row);
  });
 }
-let historyUpdatedAt=null;
+let historyUpdatedAt=null,historyPayload='',historyKind='';
 function updateHistoryAge(){
  const label=document.getElementById('history-updated');
  if(!historyUpdatedAt)return;
@@ -1363,9 +1366,17 @@ function updateHistoryAge(){
  if(label.textContent!==text)label.textContent=text;
 }
 async function historyLoad(){try{
- const r=await fetch('/history',{cache:'no-store'});
+ const compact=!document.getElementById('dashboard-page').hidden&&chartPeriod==='day';
+ const kind=compact?'compact':'full';
+ const r=await fetch(compact?'/dashboard-history':'/history',{cache:'no-store'});
  if(!r.ok)throw Error();
- points=(await r.text()).trim().split('\n').map(row=>{
+ const payload=await r.text();
+ historyUpdatedAt=Date.now();
+ updateHistoryAge();
+ if(payload===historyPayload&&kind===historyKind)return;
+ const parsed=compact?JSON.parse(payload).map(p=>({...p,
+  temp:p.temp??NaN,counter:p.counter??NaN,voltage:p.voltage??NaN,current:p.current??NaN,power:p.power??NaN
+ })):payload.trim().split('\n').map(row=>{
   const fields=row.split(',');
   const num=i=>fields[i]&&fields[i]!=='null'?Number(fields[i]):NaN;
   const current=num(3),voltage=num(4);
@@ -1373,9 +1384,9 @@ async function historyLoad(){try{
    &&Number.isFinite(voltage)&&voltage>=1000000&&voltage<=6000000;
   return {time:num(0),pct:num(1),temp:num(2),counter:num(7),voltage:Number.isFinite(voltage)?voltage/1e6:NaN,screen:fields[6]||'Unknown',current:Number.isFinite(current)?Math.abs(current)/1000:NaN,
    power:validPower?Math.abs(current*voltage)/1e12:NaN,status:fields[5]};
- }).filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).sort((a,b)=>a.time-b.time).slice(-43200);
- historyUpdatedAt=Date.now();
- updateHistoryAge();
+ });
+ points=parsed.filter(p=>Number.isFinite(p.time)&&p.time>0&&Number.isFinite(p.pct)&&p.pct>=0&&p.pct<=100).sort((a,b)=>a.time-b.time).slice(-43200);
+ historyPayload=payload;historyKind=kind;
  const all=points;
  if(!document.getElementById('history-page').hidden)historyList();
  remainingEstimate();

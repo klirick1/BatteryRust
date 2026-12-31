@@ -407,7 +407,7 @@ impl Session {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ChargeTracker {
     active: Option<Session>,
     estimates: Vec<Estimate>,
@@ -916,6 +916,119 @@ fn run() {
     let mut live_history = sensor_history::LiveHistory::default();
     let mut efficiency = sensor_smoothing::Efficiency::default();
     let mut phase_trend = sensor_smoothing::PhaseTrend::default();
+    let shared = listener.map(|listener| {
+        let state = std::sync::Arc::new(std::sync::RwLock::new((
+            0u64, String::from("{}"), tracker.clone(), forecasts.clone(), sessions.clone(), live_history.clone()
+        )));
+        let shared = state.clone();
+        thread::spawn(move || {
+        {
+            loop {
+                let (mut stream, peer) = match listener.accept() {
+                    Ok(v) => v,
+                    Err(_) => { thread::sleep(Duration::from_millis(20)); continue; }
+                };
+                if !lan_peer(peer.ip()) { continue; }
+                let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
+                let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
+                let mut buf = Vec::with_capacity(1024);
+                let mut chunk = [0u8; 512];
+                while buf.len() < 2_002_048 {
+                    let Ok(n) = stream.read(&mut chunk) else { break };
+                    if n == 0 { break; }
+                    buf.extend_from_slice(&chunk[..n]);
+                    if let Ok(text) = std::str::from_utf8(&buf) {
+                        if let Some((headers, body)) = text.split_once("\r\n\r\n") {
+                            let length = headers.lines().find_map(|line| {
+                                let (key, value) = line.split_once(':')?;
+                                key.eq_ignore_ascii_case("Content-Length").then(|| value.trim().parse::<usize>().ok()).flatten()
+                            }).unwrap_or(0);
+                            if body.len() >= length { break; }
+                        }
+                    }
+                }
+                let req = std::str::from_utf8(&buf).unwrap_or("");
+                let snapshot = shared.read().unwrap();
+                let now = snapshot.0;
+                let json = &snapshot.1;
+                let tracker = &snapshot.2;
+                let forecasts = &snapshot.3;
+                let sessions = &snapshot.4;
+                let live_history = &snapshot.5;
+                let (typ, body) = if req.starts_with("POST /web-update ") {
+                    ("application/json", format!("{{\"started\":{}}}", start_web_update(req)))
+                } else if req.starts_with("GET /web-update-status ") {
+                    let status = read(format!("{DATA}/web-update-status"));
+                    let safe: &str = if status.starts_with("Checking") { "Checking release" }
+                        else if status.starts_with("Downloading") { "Downloading update" }
+                        else if status.starts_with("Verifying") { "Verifying signature and checksum" }
+                        else if status.starts_with("Installing") { "Installing update" }
+                        else if status.starts_with("Installed") { "Installed through Magisk; live activation pending or reboot required" }
+                        else if status.starts_with("No newer") { "No newer version available" }
+                        else if status.is_empty() { "Idle" } else { "Update failed; inspect web-update-status on device" };
+                    ("application/json", format!("{{\"status\":\"{safe}\"}}"))
+                } else if req.starts_with("GET /web-update-version ") {
+                    ("application/json", local_version_json())
+                } else if req.starts_with("GET /web-update-check ") {
+                    ("application/json", web_update_check_async())
+                } else if req.starts_with("POST /restore-history ") {
+                    ("application/json", format!("{{\"saved\":{}}}", restore_history_request(req)))
+                } else if req.starts_with("POST /refresh ") {
+                    ("application/json", format!("{{\"saved\":{}}}", save_refresh_request(req)))
+                } else if req.starts_with("GET /refresh ") {
+                    ("application/json", format!("{{\"seconds\":{}}}", refresh_seconds()))
+                } else if req.starts_with("POST /notifications ") {
+                    ("application/json", format!("{{\"saved\":{}}}", save_notifications_request(req)))
+                } else if req.starts_with("GET /notifications ") {
+                    ("application/json", format!("{{\"mask\":{}}}", notification_mask()))
+                } else if req.starts_with("POST /design ") {
+                    ("application/json", format!("{{\"saved\":{}}}", save_design_request(req)))
+                } else if req.starts_with("GET /api ") {
+                    ("application/json", json.to_string())
+                } else if req.starts_with("GET /ram ") {
+                    ("application/json", ram_json())
+                } else if req.starts_with("GET /health ") {
+                    ("application/json", health_json(tracker))
+                } else if req.starts_with("GET /forecast ") {
+                    ("application/json", forecasts.json(now))
+                } else if req.starts_with("GET /live-history ") {
+                    ("application/json", live_history.json(now))
+                } else if req.starts_with("GET /metric-series?") {
+                    let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
+                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
+                    ("application/json", sessions.series_json(now, range))
+                } else if req.starts_with("GET /activity ") {
+                    ("application/json", sessions.daily_json(now))
+                } else if req.starts_with("GET /dashboard-history ") {
+                    ("application/json", sessions.dashboard_json(now))
+                } else if req.starts_with("GET /history-groups?") {
+                    let gap=req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
+                        .and_then(|(_,v)| v.parse::<u64>().ok()).filter(|v| matches!(v,180|600|1800)).unwrap_or(180);
+                    ("application/json", sessions.groups_json(gap))
+                } else if req.starts_with("GET /metric-stats?") {
+                    let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
+                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
+                    ("application/json", sessions.metric_json(now, range))
+                } else if req.starts_with("GET /session?") || req.starts_with("GET /session ") {
+                    let gap = req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
+                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 180|600|1800)).unwrap_or(180);
+                    ("application/json", sessions.json(gap))
+                } else if req.starts_with("GET /dashboard.css ") {
+                    ("text/css", include_str!("../dashboard.css").to_owned())
+                } else if req.starts_with("GET /history ") {
+                    let previous = read(format!("{DATA}/history.prev.csv"));
+                    let current = read(format!("{DATA}/history.csv"));
+                    ("text/plain", format!("{previous}\n{current}"))
+                } else if req.starts_with("GET / ") {
+                    ("text/html", include_str!("../dashboard.html").to_owned())
+                } else { continue };
+                drop(snapshot);
+                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {typ}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        }
+        });
+        state
+    });
     let android_speed = start_android_speed_reader();
     loop {
         if Path::new(&format!("{DATA}/stop")).exists() {
@@ -998,96 +1111,17 @@ fn run() {
                 let _ = fs::rename(format!("{DATA}/history.csv"), format!("{DATA}/history.prev.csv"));
             }
         }
+        let status_changed = previous_status != status;
         previous_status = status.clone();
-        if let Some(l) = &listener {
-            for _ in 0..4 {
-                let Ok((mut stream, peer)) = l.accept() else { break };
-                if !lan_peer(peer.ip()) { continue; }
-                let _ = stream.set_read_timeout(Some(Duration::from_millis(200)));
-                let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
-                let mut buf = Vec::with_capacity(1024);
-                let mut chunk = [0u8; 512];
-                while buf.len() < 2_002_048 {
-                    let Ok(n) = stream.read(&mut chunk) else { break };
-                    if n == 0 { break; }
-                    buf.extend_from_slice(&chunk[..n]);
-                    if let Ok(text) = std::str::from_utf8(&buf) {
-                        if let Some((headers, body)) = text.split_once("\r\n\r\n") {
-                            let length = headers.lines().find_map(|line| {
-                                let (key, value) = line.split_once(':')?;
-                                key.eq_ignore_ascii_case("Content-Length").then(|| value.trim().parse::<usize>().ok()).flatten()
-                            }).unwrap_or(0);
-                            if body.len() >= length { break; }
-                        }
-                    }
-                }
-                let req = std::str::from_utf8(&buf).unwrap_or("");
-                let (typ, body) = if req.starts_with("POST /web-update ") {
-                    ("application/json", format!("{{\"started\":{}}}", start_web_update(req)))
-                } else if req.starts_with("GET /web-update-status ") {
-                    let status = read(format!("{DATA}/web-update-status"));
-                    let safe: &str = if status.starts_with("Checking") { "Checking release" }
-                        else if status.starts_with("Downloading") { "Downloading update" }
-                        else if status.starts_with("Verifying") { "Verifying signature and checksum" }
-                        else if status.starts_with("Installing") { "Installing update" }
-                        else if status.starts_with("Installed") { "Installed through Magisk; live activation pending or reboot required" }
-                        else if status.starts_with("No newer") { "No newer version available" }
-                        else if status.is_empty() { "Idle" } else { "Update failed; inspect web-update-status on device" };
-                    ("application/json", format!("{{\"status\":\"{safe}\"}}"))
-                } else if req.starts_with("GET /web-update-version ") {
-                    ("application/json", local_version_json())
-                } else if req.starts_with("GET /web-update-check ") {
-                    ("application/json", web_update_check_async())
-                } else if req.starts_with("POST /restore-history ") {
-                    ("application/json", format!("{{\"saved\":{}}}", restore_history_request(req)))
-                } else if req.starts_with("POST /refresh ") {
-                    ("application/json", format!("{{\"saved\":{}}}", save_refresh_request(req)))
-                } else if req.starts_with("GET /refresh ") {
-                    ("application/json", format!("{{\"seconds\":{}}}", refresh_seconds()))
-                } else if req.starts_with("POST /notifications ") {
-                    ("application/json", format!("{{\"saved\":{}}}", save_notifications_request(req)))
-                } else if req.starts_with("GET /notifications ") {
-                    ("application/json", format!("{{\"mask\":{}}}", notification_mask()))
-                } else if req.starts_with("POST /design ") {
-                    ("application/json", format!("{{\"saved\":{}}}", save_design_request(req)))
-                } else if req.starts_with("GET /api ") {
-                    ("application/json", json.clone())
-                } else if req.starts_with("GET /ram ") {
-                    ("application/json", ram_json())
-                } else if req.starts_with("GET /health ") {
-                    ("application/json", health_json(&tracker))
-                } else if req.starts_with("GET /forecast ") {
-                    ("application/json", forecasts.json(now))
-                } else if req.starts_with("GET /live-history ") {
-                    ("application/json", live_history.json(now))
-                } else if req.starts_with("GET /metric-series?") {
-                    let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
-                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
-                    ("application/json", sessions.series_json(now, range))
-                } else if req.starts_with("GET /activity ") {
-                    ("application/json", sessions.daily_json(now))
-                } else if req.starts_with("GET /history-groups?") {
-                    let gap=req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
-                        .and_then(|(_,v)| v.parse::<u64>().ok()).filter(|v| matches!(v,180|600|1800)).unwrap_or(180);
-                    ("application/json", sessions.groups_json(gap))
-                } else if req.starts_with("GET /metric-stats?") {
-                    let range = req.split_whitespace().nth(1).and_then(|p| p.split_once("?range="))
-                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 60|600|3600|21600)).unwrap_or(600);
-                    ("application/json", sessions.metric_json(now, range))
-                } else if req.starts_with("GET /session?") || req.starts_with("GET /session ") {
-                    let gap = req.split_whitespace().nth(1).and_then(|p| p.split_once("?gap="))
-                        .and_then(|(_, v)| v.parse::<u64>().ok()).filter(|v| matches!(v, 180|600|1800)).unwrap_or(180);
-                    ("application/json", sessions.json(gap))
-                } else if req.starts_with("GET /dashboard.css ") {
-                    ("text/css", include_str!("../dashboard.css").to_owned())
-                } else if req.starts_with("GET /history ") {
-                    let previous = read(format!("{DATA}/history.prev.csv"));
-                    let current = read(format!("{DATA}/history.csv"));
-                    ("text/plain", format!("{previous}\n{current}"))
-                } else if req.starts_with("GET / ") {
-                    ("text/html", include_str!("../dashboard.html").to_owned())
-                } else { continue };
-                let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: {typ}; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
+        if let Some(shared) = &shared {
+            let mut state = shared.write().unwrap();
+            state.0 = now;
+            state.1 = json.clone();
+            state.2 = tracker.clone();
+            state.5 = live_history.clone();
+            if tick % 15 == 0 || status_changed {
+                state.3 = forecasts.clone();
+                state.4 = sessions.clone();
             }
         }
         tick = tick.wrapping_add(1);

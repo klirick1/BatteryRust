@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.63
+
+- Separate HTTP handling from sensor sampling.
+- Serve compact 24-hour dashboard history and avoid redundant chart rendering.
+- Refresh session and forecast snapshots on status changes or every 15 seconds.
+
 ## 0.21.62
 
 - Recover completed charging sessions with brief current sign reversals when the charge counter corroborates continuity.

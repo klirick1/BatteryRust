@@ -1,8 +1,9 @@
 use std::collections::VecDeque;
 
+#[derive(Clone)]
 struct Reading { time: u64, battery: Option<f64>, usb: Option<f64> }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct LiveHistory { readings: VecDeque<Reading> }
 
 impl LiveHistory {

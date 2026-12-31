@@ -7,7 +7,7 @@ struct Point {
     screen: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Forecasts {
     points: Vec<Point>,
 }

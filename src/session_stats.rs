@@ -10,10 +10,35 @@ struct Sample {
     screen: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Sessions { samples: Vec<Sample> }
 
 impl Sessions {
+    pub fn dashboard_json(&self, now: u64) -> String {
+        let start = now.saturating_sub(86400);
+        let mut rows: Vec<&Sample> = Vec::new();
+        for s in self.samples.iter().filter(|s| s.time >= start && s.time <= now) {
+            if rows.last().map_or(false, |p| (p.time-start)/120 == (s.time-start)/120 && p.status == s.status) {
+                *rows.last_mut().unwrap() = s;
+            } else {
+                rows.push(s);
+            }
+        }
+        let n = |v: Option<f64>| v.map_or_else(|| "null".into(), |x| format!("{x:.4}"));
+        let values: Vec<_> = rows.iter().map(|s| {
+            let current = s.current.filter(|v| (-20_000_000..=20_000_000).contains(v)).map(|v| (v as f64).abs());
+            let voltage = s.voltage.filter(|v| (1_000_000..=6_000_000).contains(v)).map(|v| v as f64);
+            let status = match s.status.as_str() {
+                "Charging" => "Charging", "Discharging" => "Discharging",
+                "Full" => "Full", "Not charging" => "Not charging", _ => "Unknown",
+            };
+            format!("{{\"time\":{},\"pct\":{},\"temp\":{},\"counter\":{},\"voltage\":{},\"screen\":\"{}\",\"current\":{},\"power\":{},\"status\":\"{}\"}}",
+                s.time, s.pct, n(s.temp.map(|v| v as f64)), n(s.counter.map(|v| v as f64)),
+                n(voltage.map(|v| v/1e6)), match s.screen.as_str() { "On" => "On", "Off" => "Off", _ => "Unknown" },
+                n(current.map(|v| v/1000.0)), n(current.zip(voltage).filter(|(i,_)| *i > 0.0).map(|(i,v)| i*v/1e12)), status)
+        }).collect();
+        format!("[{}]", values.join(","))
+    }
     pub fn record_counter(&mut self, time: u64, counter: Option<i64>) {
         if let Some(s)=self.samples.last_mut().filter(|s| s.time==time) { s.counter=counter; }
     }
