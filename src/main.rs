@@ -465,14 +465,17 @@ impl ChargeTracker {
                 for pair in run.windows(2) {
                     let (a,b) = (pair[0], pair[1]);
                     let dt = b.0.saturating_sub(a.0);
-                    if dt == 0 || dt > 60 || b.1 < a.1 || b.1-a.1 > 5 || a.2.signum() != b.2.signum() {
+                    if dt == 0 || dt > 60 || b.1 < a.1 || b.1-a.1 > 5 {
                         valid = false; break;
                     }
                     let expected = (a.2.abs() as f64 + b.2.abs() as f64) * 0.5 * dt as f64 / 3_600_000.0;
-                    if dt > 25 {
+                    if dt > 25 || a.2.signum() != b.2.signum() {
                         let Some((x,y)) = a.3.zip(b.3) else { valid = false; break };
                         let observed = (y-x) as f64 / 1000.0;
-                        if observed <= 0.0 || (observed-expected).abs() > (expected*0.50).max(2.0) {
+                        let reference = if a.2.signum() != b.2.signum() {
+                            a.2.abs().max(b.2.abs()) as f64 * dt as f64 / 3_600_000.0
+                        } else { expected };
+                        if observed <= 0.0 || (observed-reference).abs() > (reference*0.50).max(2.0) {
                             valid = false; break;
                         }
                         mah += observed;
@@ -1282,6 +1285,20 @@ mod tests {
         assert_eq!(tracker.estimates[0].delta,20);
         assert!(!tracker.recover_completed(&history));
         assert_eq!(tracker.estimates.len(),1);
+    }
+    #[test]
+    fn recovery_accepts_brief_current_reversal_only_with_counter() {
+        let mut history=String::new();
+        for i in 0..=40 {
+            let current=if i==20 { -1000 } else { 3_600_000 };
+            let counter=1_000_000+i*15_000;
+            history.push_str(&format!("{},{},350,{current},4000000,Charging,Off,{counter}\n",1000+i*15,40+i/2));
+        }
+        history.push_str("1601,60,350,0,4000000,Full,Off,1600000\n");
+        let mut tracker=ChargeTracker::default();
+        assert!(tracker.recover_completed(&history));
+        assert_eq!(tracker.estimates[0].delta,20);
+        assert!(!tracker.recover_completed(&history));
     }
     #[test]
     fn integrates_partial_charging_and_rejects_gaps() {

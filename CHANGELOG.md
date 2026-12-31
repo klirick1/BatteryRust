@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.62
+
+- Recover completed charging sessions with brief current sign reversals when the charge counter corroborates continuity.
+
 ## 0.21.61
 
 - Validate short charging measurement gaps using charge counter changes.
